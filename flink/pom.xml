@@ -112,7 +112,7 @@
 
   <build>
     <plugins>
-      <!-- Flink's native S3 file system, as a plugin in a directory of its own for storage=s3 -->
+      <!-- Flink's S3 file systems, each as a plugin under a root of its own, as both serve s3:// -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-dependency-plugin</artifactId>
@@ -130,9 +130,15 @@
                   <groupId>org.apache.flink</groupId>
                   <artifactId>flink-s3-fs-native</artifactId>
                   <version>${flink.version}</version>
+                  <outputDirectory>${project.build.directory}/s3-plugins/native/s3-fs-native</outputDirectory>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.flink</groupId>
+                  <artifactId>flink-s3-fs-hadoop</artifactId>
+                  <version>${flink.version}</version>
+                  <outputDirectory>${project.build.directory}/s3-plugins/hadoop/s3-fs-hadoop</outputDirectory>
                 </artifactItem>
               </artifactItems>
-              <outputDirectory>${project.build.directory}/plugins/s3-fs-native</outputDirectory>
             </configuration>
           </execution>
         </executions>

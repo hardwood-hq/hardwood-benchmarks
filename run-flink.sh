@@ -24,8 +24,9 @@ Usage: ./run-flink.sh [options] [-- JMH options]
   --months LIST       comma-separated 2025 months (default $MONTHS)
   --parallelism LIST  comma-separated job parallelisms (default $PARALLELISM)
   --query LIST        full (all 20 columns) and/or narrow (3 columns) (default $QUERY)
-  --storage LIST      local (a copy in java.io.tmpdir) and/or s3 (the s3-env.sh S3Proxy,
-                      without Toxiproxy, read through Flink's native S3 file system)
+  --storage LIST      local (a copy in java.io.tmpdir), s3 (Flink's native S3 file system,
+                      reading the s3-env.sh S3Proxy directly) and/or s3a (flink-s3-fs-hadoop,
+                      random input policy, through s3-env.sh's Toxiproxy; Java 21 to 23)
                       (default $STORAGE)
   --data-dir PATH     taxi data cache (default target/tlc-trip-record-data)
 
@@ -55,18 +56,25 @@ for month in "${months[@]}"; do
     fi
 done
 
-# With s3, the endpoint runs on one core (s3-env.sh) and the benchmark on the others, as in
-# run-s3.sh, and an endpoint started here is stopped on exit. Reads go to S3Proxy directly:
-# Toxiproxy buffers the rest of every aborted open-ended GET, which Flink's native S3 stream
-# issues on each seek, and runs out of memory (BENCHMARKS.md).
+# With s3 or s3a, the endpoint runs on one core (s3-env.sh) and the benchmark on the others, as
+# in run-s3.sh, and an endpoint started here is stopped on exit. s3 reads S3Proxy directly and
+# s3a reads it through Toxiproxy (BENCHMARKS.md). S3A's Hadoop 3.3 fails on Java 24 and later.
 PIN=()
 S3_ARGS=''
-if [[ ",$STORAGE," == *,s3,* ]]; then
+if [[ ",$STORAGE," == *,s3,* || ",$STORAGE," == *,s3a,* ]]; then
+    if [[ ",$STORAGE," == *,s3a,* ]]; then
+        java_major="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.specification.version = //p')"
+        if (( java_major > 23 )); then
+            echo "--storage s3a needs Java 21 to 23 (flink-s3-fs-hadoop's Hadoop 3.3), not $java_major" >&2
+            exit 2
+        fi
+    fi
     if [[ "$(./s3-env.sh status)" != running ]]; then
         ./s3-env.sh start
         trap './s3-env.sh stop' EXIT
     fi
-    S3_ARGS="-Dperf.s3.endpoint=http://127.0.0.1:18080 -Dperf.s3.dataDir=$PWD/target/s3-env/data"
+    S3_ARGS="-Dperf.s3.directEndpoint=http://127.0.0.1:18080 -Dperf.s3.shapedEndpoint=http://127.0.0.1:18081"
+    S3_ARGS+=" -Dperf.s3.dataDir=$PWD/target/s3-env/data"
     if command -v taskset > /dev/null 2>&1; then
         env_cpu="$(./s3-env.sh cpu)"
         cpus=''
@@ -78,7 +86,9 @@ if [[ ",$STORAGE," == *,s3,* ]]; then
 fi
 
 ./mvnw -q -ntp -f flink/pom.xml process-resources compile dependency:build-classpath -Dmdep.outputFile="$PWD/flink/target/cp.txt"
-"${PIN[@]+"${PIN[@]}"}" java -cp "flink/target/classes:$(cat flink/target/cp.txt)" org.openjdk.jmh.Main FlinkScanBenchmark \
+# The benchmark reaches nothing but the loopback endpoint, while S3A's AWS SDK would send its
+# requests through a proxy named in the environment.
+"${PIN[@]+"${PIN[@]}"}" env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy java -cp "flink/target/classes:$(cat flink/target/cp.txt)" org.openjdk.jmh.Main FlinkScanBenchmark \
     -p "query=$QUERY" -p "parallelism=$PARALLELISM" -p "storage=$STORAGE" \
     -jvmArgsAppend "-Ddata.dir=$DATA_DIR -Dperf.months=$MONTHS $S3_ARGS" \
     "${JMH_ARGS[@]+"${JMH_ARGS[@]}"}"

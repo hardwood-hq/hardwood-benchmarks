@@ -56,10 +56,18 @@ import org.openjdk.jmh.annotations.Warmup;
 ///   Flink's columnar rows are lazy and a sink that ignores a field would skip decoding it.
 /// - `narrow`: three numeric columns.
 ///
-/// With `storage` `local`, the files are copied to `java.io.tmpdir` first: reads from a bind
-/// mount time the mount. With `s3`, they are copied into the bucket of the s3-env.sh endpoint
-/// (`perf.s3.endpoint`, `perf.s3.dataDir`) and read through Flink's native S3 file system,
-/// loaded as a plugin from `flink/target/plugins`, under both formats.
+/// `storage` says where the files are read from:
+///
+/// - `local`: a copy in `java.io.tmpdir`, as reads from a bind mount time the mount.
+/// - `s3`: the bucket of the s3-env.sh endpoint (`perf.s3.dataDir`), through Flink's native S3
+///   file system, from S3Proxy directly (`perf.s3.directEndpoint`): the native file system
+///   requests every range up to the end of the file and aborts it, and Toxiproxy keeps reading
+///   the rest of each aborted response into memory until it is killed.
+/// - `s3a`: the same bucket through `flink-s3-fs-hadoop` (S3A) with the `random` input policy,
+///   which requests each range exactly, through Toxiproxy's latency and bandwidth
+///   (`perf.s3.shapedEndpoint`). Its Hadoop 3.3 needs Java 23 or earlier.
+///
+/// Both S3 file systems are loaded as plugins from `flink/target/s3-plugins`.
 /// Before timing, the trial runs its query through both formats and fails unless they agree.
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.SingleShotTime)
@@ -110,19 +118,32 @@ public class FlinkScanBenchmark {
     public void setup() throws Exception {
         Configuration config = new Configuration();
         String location;
-        if (storage.equals("s3")) {
+        if (storage.equals("s3") || storage.equals("s3a")) {
             copyData(Path.of(System.getProperty("perf.s3.dataDir"), BUCKET, PREFIX));
-            config.setString("s3.endpoint", System.getProperty("perf.s3.endpoint"));
             config.setString("s3.path.style.access", "true");
             config.setString("s3.access-key", "access");
             config.setString("s3.secret-key", "secret");
-            config.setString("s3.region", "us-east-1");
-            // S3Proxy answers the checksum mode header of a validated GET with 501
-            config.setString("s3.checksum-validation.enabled", "false");
+            String plugin;
+            if (storage.equals("s3")) {
+                plugin = "native";
+                config.setString("s3.endpoint", System.getProperty("perf.s3.directEndpoint"));
+                config.setString("s3.region", "us-east-1");
+                // S3Proxy answers the checksum mode header of a validated GET with 501
+                config.setString("s3.checksum-validation.enabled", "false");
+            }
+            else {
+                plugin = "hadoop";
+                config.setString("s3.endpoint", System.getProperty("perf.s3.shapedEndpoint"));
+                config.setString("s3.endpoint.region", "us-east-1");
+                config.setString("s3.experimental.input.fadvise", "random");
+                // S3Proxy's filesystem backend returns no ETag on ranged GETs
+                config.setString("s3.change.detection.mode", "none");
+                config.setString("s3.change.detection.version.required", "false");
+            }
             FileSystem.initialize(config, new DefaultPluginManager(
-                    new DirectoryBasedPluginFinder(Path.of("flink/target/plugins")).findPlugins(),
+                    new DirectoryBasedPluginFinder(Path.of("flink/target/s3-plugins", plugin)).findPlugins(),
                     PluginConfig.fromConfiguration(config).getAlwaysParentFirstPatterns()));
-            location = "s3://" + BUCKET + "/" + PREFIX + "/";
+            location = storage + "://" + BUCKET + "/" + PREFIX + "/";
         }
         else if (storage.equals("local")) {
             location = copyData(Path.of(System.getProperty("java.io.tmpdir"), "flink-scan-benchmark")).toUri().toString();
