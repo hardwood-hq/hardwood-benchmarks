@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 MONTHS='2025-01,2025-02,2025-03'
 PARALLELISM='1'
-QUERY='full,narrow'
+QUERY='full,narrow,window,location,positive'
 STORAGE='local'
 DATA_DIR="$PWD/target/tlc-trip-record-data"
 JMH_ARGS=()
@@ -23,7 +23,9 @@ columns into aggregates. Each trial first checks both formats agree.
 Usage: ./run-flink.sh [options] [-- JMH options]
   --months LIST       comma-separated 2025 months (default $MONTHS)
   --parallelism LIST  comma-separated job parallelisms (default $PARALLELISM)
-  --query LIST        full (all 20 columns) and/or narrow (3 columns) (default $QUERY)
+  --query LIST        full (all 20 columns), narrow (3 columns), and narrow under a filter:
+                      window (one week), location (one pickup zone), positive (fares > 0)
+                      (default $QUERY)
   --storage LIST      local (a copy in java.io.tmpdir), s3 (Flink's native S3 file system,
                       reading the s3-env.sh S3Proxy directly) and/or s3a (flink-s3-fs-hadoop,
                       random input policy, through s3-env.sh's Toxiproxy; Java 21 to 23)

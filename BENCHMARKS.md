@@ -333,6 +333,13 @@ operators beside the read:
 | --- | --- |
 | `full` | all 20 columns, each folded into an aggregate that reads its values (`SUM`, `MAX` of a timestamp, `SUM(CHAR_LENGTH(...))` of the string): Flink's columnar rows are lazy, so a field no operator reads is never decoded by `parquet`'s dictionary vectors |
 | `narrow` | `SUM` of `passenger_count`, `trip_distance` and `fare_amount` |
+| `window` | `narrow` of the pickups from 2025-01-25 to 2025-01-31: 8 of the 12 row groups hold none by their statistics |
+| `location` | `narrow` of the pickups at JFK (`PULocationID = 132`): every row group holds some, about 5 % of the rows |
+| `positive` | `narrow` of the trips with `fare_amount > 0`: most rows |
+
+`hardwood-parquet` skips row groups, pages and rows by the filters of `window`, `location` and
+`positive`; `parquet` pushes no filter and Flink filters the rows it returns. The forked JVM
+runs in UTC, in which `hardwood-parquet` pushes the timestamp filter of `window`.
 
 `--parallelism` sets the job's parallelism and the MiniCluster's slots. Before timing, each
 trial runs its query through both formats and fails unless they agree: exactly, except

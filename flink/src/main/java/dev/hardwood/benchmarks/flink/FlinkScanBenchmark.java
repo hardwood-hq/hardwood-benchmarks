@@ -55,6 +55,10 @@ import org.openjdk.jmh.annotations.Warmup;
 ///   reads its values (`SUM`, `MAX` of a timestamp, `SUM(CHAR_LENGTH(...))` of a string), as
 ///   Flink's columnar rows are lazy and a sink that ignores a field would skip decoding it.
 /// - `narrow`: three numeric columns.
+/// - `window`, `location`, `positive`: `narrow` under a filter, which `hardwood-parquet` skips
+///   by and `parquet` does not: one week of pickup times (row groups of other weeks skipped),
+///   pickups at JFK (no row group skipped, about 5 % of the rows), positive fares (most rows).
+///   The forked JVM runs in UTC, in which `hardwood-parquet` pushes timestamp filters.
 ///
 /// `storage` says where the files are read from:
 ///
@@ -74,7 +78,7 @@ import org.openjdk.jmh.annotations.Warmup;
 @OutputTimeUnit(TimeUnit.MILLISECONDS)
 @Warmup(iterations = 3)
 @Measurement(iterations = 5)
-@Fork(value = 1, jvmArgs = { "-Xmx6g", "--enable-native-access=ALL-UNNAMED", "--add-modules", "jdk.incubator.vector",
+@Fork(value = 1, jvmArgs = { "-Xmx6g", "-Duser.timezone=UTC", "--enable-native-access=ALL-UNNAMED", "--add-modules", "jdk.incubator.vector",
         "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED" })
 public class FlinkScanBenchmark {
 
@@ -86,7 +90,13 @@ public class FlinkScanBenchmark {
                       SUM(tolls_amount), SUM(improvement_surcharge), SUM(total_amount), SUM(congestion_surcharge),
                       SUM(Airport_fee), SUM(cbd_congestion_fee)
                     FROM %s""",
-            "narrow", "SELECT SUM(passenger_count), SUM(trip_distance), SUM(fare_amount) FROM %s");
+            "narrow", "SELECT SUM(passenger_count), SUM(trip_distance), SUM(fare_amount) FROM %s",
+            "window", """
+                    SELECT SUM(passenger_count), SUM(trip_distance), SUM(fare_amount) FROM %s
+                    WHERE tpep_pickup_datetime >= TIMESTAMP '2025-01-25 00:00:00'
+                      AND tpep_pickup_datetime < TIMESTAMP '2025-02-01 00:00:00'""",
+            "location", "SELECT SUM(passenger_count), SUM(trip_distance), SUM(fare_amount) FROM %s WHERE PULocationID = 132",
+            "positive", "SELECT SUM(passenger_count), SUM(trip_distance), SUM(fare_amount) FROM %s WHERE fare_amount > 0");
 
     private static final String BUCKET = "test-bucket";
     private static final String PREFIX = "flink-scan";
@@ -101,7 +111,7 @@ public class FlinkScanBenchmark {
     @Param({ "parquet", "hardwood-parquet" })
     public String format;
 
-    @Param({ "full", "narrow" })
+    @Param({ "full", "narrow", "window", "location", "positive" })
     public String query;
 
     @Param({ "1" })
