@@ -337,7 +337,14 @@ operators beside the read:
 `--parallelism` sets the job's parallelism and the MiniCluster's slots. Before timing, each
 trial runs its query through both formats and fails unless they agree: exactly, except
 `DOUBLE` sums, compared to a relative 1e-9, as the order splits are read in varies between
-jobs over several files. The months are copied to `java.io.tmpdir` first.
+jobs over several files.
+
+`--storage local` copies the months to `java.io.tmpdir`. `--storage s3` copies them into the
+bucket of the `s3-env.sh` endpoint and reads them through Flink's native S3 file system
+(`flink-s3-fs-native`, loaded as a plugin) under both formats. It reads from S3Proxy directly,
+not through Toxiproxy, so no latency or bandwidth is emulated: the native file system answers
+each seek with a GET of an open-ended range and aborts the one before, and Toxiproxy keeps
+reading the rest of each aborted response from S3Proxy into memory, several GB per job.
 
 The benchmark is a Maven project of its own under `flink/`, so that Flink's planner and the
 parquet-java 1.15 `flink-parquet` brings stay off the main project's classpath. It needs

@@ -22,6 +22,10 @@ import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.ExecutionOptions;
 import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.configuration.TaskManagerOptions;
+import org.apache.flink.core.fs.FileSystem;
+import org.apache.flink.core.plugin.DefaultPluginManager;
+import org.apache.flink.core.plugin.DirectoryBasedPluginFinder;
+import org.apache.flink.core.plugin.PluginConfig;
 import org.apache.flink.runtime.minicluster.MiniCluster;
 import org.apache.flink.runtime.minicluster.MiniClusterConfiguration;
 import org.apache.flink.streaming.util.TestStreamEnvironment;
@@ -52,7 +56,10 @@ import org.openjdk.jmh.annotations.Warmup;
 ///   Flink's columnar rows are lazy and a sink that ignores a field would skip decoding it.
 /// - `narrow`: three numeric columns.
 ///
-/// The files are copied to `java.io.tmpdir` first: reads from a bind mount time the mount.
+/// With `storage` `local`, the files are copied to `java.io.tmpdir` first: reads from a bind
+/// mount time the mount. With `s3`, they are copied into the bucket of the s3-env.sh endpoint
+/// (`perf.s3.endpoint`, `perf.s3.dataDir`) and read through Flink's native S3 file system,
+/// loaded as a plugin from `flink/target/plugins`, under both formats.
 /// Before timing, the trial runs its query through both formats and fails unless they agree.
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.SingleShotTime)
@@ -73,6 +80,9 @@ public class FlinkScanBenchmark {
                     FROM %s""",
             "narrow", "SELECT SUM(passenger_count), SUM(trip_distance), SUM(fare_amount) FROM %s");
 
+    private static final String BUCKET = "test-bucket";
+    private static final String PREFIX = "flink-scan";
+
     private static final String COLUMNS = """
             VendorID INT, tpep_pickup_datetime TIMESTAMP(6), tpep_dropoff_datetime TIMESTAMP(6),
             passenger_count BIGINT, trip_distance DOUBLE, RatecodeID BIGINT, store_and_fwd_flag STRING,
@@ -89,14 +99,37 @@ public class FlinkScanBenchmark {
     @Param({ "1" })
     public int parallelism;
 
+    @Param({ "local" })
+    public String storage;
+
     private MiniCluster cluster;
     private StreamTableEnvironment tables;
     private String sql;
 
     @Setup(Level.Trial)
     public void setup() throws Exception {
-        Path data = copyData();
         Configuration config = new Configuration();
+        String location;
+        if (storage.equals("s3")) {
+            copyData(Path.of(System.getProperty("perf.s3.dataDir"), BUCKET, PREFIX));
+            config.setString("s3.endpoint", System.getProperty("perf.s3.endpoint"));
+            config.setString("s3.path.style.access", "true");
+            config.setString("s3.access-key", "access");
+            config.setString("s3.secret-key", "secret");
+            config.setString("s3.region", "us-east-1");
+            // S3Proxy answers the checksum mode header of a validated GET with 501
+            config.setString("s3.checksum-validation.enabled", "false");
+            FileSystem.initialize(config, new DefaultPluginManager(
+                    new DirectoryBasedPluginFinder(Path.of("flink/target/plugins")).findPlugins(),
+                    PluginConfig.fromConfiguration(config).getAlwaysParentFirstPatterns()));
+            location = "s3://" + BUCKET + "/" + PREFIX + "/";
+        }
+        else if (storage.equals("local")) {
+            location = copyData(Path.of(System.getProperty("java.io.tmpdir"), "flink-scan-benchmark")).toUri().toString();
+        }
+        else {
+            throw new IllegalArgumentException("Unknown storage " + storage);
+        }
         config.set(TaskManagerOptions.MANAGED_MEMORY_SIZE, MemorySize.parse("512m"));
         cluster = new MiniCluster(new MiniClusterConfiguration.Builder()
                 .setConfiguration(config)
@@ -111,7 +144,7 @@ public class FlinkScanBenchmark {
         tables.getConfig().set(ExecutionConfigOptions.TABLE_EXEC_RESOURCE_DEFAULT_PARALLELISM, parallelism);
         for (String f : List.of("parquet", "hardwood-parquet")) {
             tables.executeSql("CREATE TABLE `" + f + "` (" + COLUMNS + ") WITH ('connector' = 'filesystem', 'path' = '"
-                    + data.toUri() + "', 'format' = '" + f + "')");
+                    + location + "', 'format' = '" + f + "')");
         }
         sql = QUERIES.get(query).formatted("`" + format + "`");
         gate();
@@ -143,10 +176,9 @@ public class FlinkScanBenchmark {
         return expected.getArity() == actual.getArity();
     }
 
-    private static Path copyData() throws IOException {
+    private static Path copyData(Path target) throws IOException {
         Path source = Path.of(System.getProperty("data.dir", "../target/tlc-trip-record-data"));
         List<String> months = List.of(System.getProperty("perf.months", "2025-01").split(","));
-        Path target = Path.of(System.getProperty("java.io.tmpdir"), "flink-scan-benchmark");
         Files.createDirectories(target);
         try (Stream<Path> stale = Files.list(target)) {
             for (Path file : stale.toList()) {

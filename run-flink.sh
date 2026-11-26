@@ -10,6 +10,7 @@ cd "$(dirname "$0")"
 MONTHS='2025-01,2025-02,2025-03'
 PARALLELISM='1'
 QUERY='full,narrow'
+STORAGE='local'
 DATA_DIR="$PWD/target/tlc-trip-record-data"
 JMH_ARGS=()
 
@@ -23,6 +24,9 @@ Usage: ./run-flink.sh [options] [-- JMH options]
   --months LIST       comma-separated 2025 months (default $MONTHS)
   --parallelism LIST  comma-separated job parallelisms (default $PARALLELISM)
   --query LIST        full (all 20 columns) and/or narrow (3 columns) (default $QUERY)
+  --storage LIST      local (a copy in java.io.tmpdir) and/or s3 (the s3-env.sh S3Proxy,
+                      without Toxiproxy, read through Flink's native S3 file system)
+                      (default $STORAGE)
   --data-dir PATH     taxi data cache (default target/tlc-trip-record-data)
 
 Needs hardwood-flink 1.1.0-SNAPSHOT in the local repository: ./mvnw -pl flink -am install
@@ -35,6 +39,7 @@ while [ $# -gt 0 ]; do
         --months) MONTHS="$2"; shift 2 ;;
         --parallelism) PARALLELISM="$2"; shift 2 ;;
         --query) QUERY="$2"; shift 2 ;;
+        --storage) STORAGE="$2"; shift 2 ;;
         --data-dir) DATA_DIR="$2"; shift 2 ;;
         --help|-h) usage; exit 0 ;;
         --) shift; JMH_ARGS=("$@"); break ;;
@@ -50,8 +55,30 @@ for month in "${months[@]}"; do
     fi
 done
 
-./mvnw -q -ntp -f flink/pom.xml compile dependency:build-classpath -Dmdep.outputFile="$PWD/flink/target/cp.txt"
-java -cp "flink/target/classes:$(cat flink/target/cp.txt)" org.openjdk.jmh.Main FlinkScanBenchmark \
-    -p "query=$QUERY" -p "parallelism=$PARALLELISM" \
-    -jvmArgsAppend "-Ddata.dir=$DATA_DIR -Dperf.months=$MONTHS" \
+# With s3, the endpoint runs on one core (s3-env.sh) and the benchmark on the others, as in
+# run-s3.sh, and an endpoint started here is stopped on exit. Reads go to S3Proxy directly:
+# Toxiproxy buffers the rest of every aborted open-ended GET, which Flink's native S3 stream
+# issues on each seek, and runs out of memory (BENCHMARKS.md).
+PIN=()
+S3_ARGS=''
+if [[ ",$STORAGE," == *,s3,* ]]; then
+    if [[ "$(./s3-env.sh status)" != running ]]; then
+        ./s3-env.sh start
+        trap './s3-env.sh stop' EXIT
+    fi
+    S3_ARGS="-Dperf.s3.endpoint=http://127.0.0.1:18080 -Dperf.s3.dataDir=$PWD/target/s3-env/data"
+    if command -v taskset > /dev/null 2>&1; then
+        env_cpu="$(./s3-env.sh cpu)"
+        cpus=''
+        for (( c = 0; c < $(nproc --all); c++ )); do
+            if (( c != env_cpu )); then cpus="${cpus:+$cpus,}$c"; fi
+        done
+        PIN=(taskset -c "$cpus")
+    fi
+fi
+
+./mvnw -q -ntp -f flink/pom.xml process-resources compile dependency:build-classpath -Dmdep.outputFile="$PWD/flink/target/cp.txt"
+"${PIN[@]+"${PIN[@]}"}" java -cp "flink/target/classes:$(cat flink/target/cp.txt)" org.openjdk.jmh.Main FlinkScanBenchmark \
+    -p "query=$QUERY" -p "parallelism=$PARALLELISM" -p "storage=$STORAGE" \
+    -jvmArgsAppend "-Ddata.dir=$DATA_DIR -Dperf.months=$MONTHS $S3_ARGS" \
     "${JMH_ARGS[@]+"${JMH_ARGS[@]}"}"
