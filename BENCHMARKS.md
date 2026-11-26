@@ -29,6 +29,7 @@ Related documents:
 | [`run-write.sh`](#writes--run-writesh) | regression-only | Encode throughput and compressed size |
 | [`run-s3.sh`](#s3-reads--run-s3sh) | regression-only | Remote reads fetching only what they need, in few requests |
 | [`run-s3-write.sh`](#s3-writes--run-s3-writesh) | mixed-use | What writing to S3 costs beside the encode alone |
+| [`run-flink.sh`](#flink-sql-scan--run-flinksh) | mixed-use | Flink SQL over taxi files through Flink's `parquet` format and `hardwood-parquet` |
 | [`run-1brc-engines.sh`](#1brc-across-engines--run-1brc-enginessh) | engine comparison | Hardwood's fastest 1BRC configuration against other engines, process start to result |
 
 ## Kinds
@@ -319,3 +320,25 @@ row-group size.
 
 Every output is read back and compared with the source table; the script prints each
 contender's mean and median.
+
+## Flink SQL scan — `run-flink.sh`
+
+Batch jobs on a Flink MiniCluster (Flink 2.3) over the 2025 NYC Yellow Taxi months, each
+declared twice, as a filesystem table of the format `parquet` (Flink's reader, over
+parquet-java) and of the format `hardwood-parquet` (the `hardwood-flink` module). Each
+invocation runs one job to completion, so a time includes planning, scheduling and Flink's
+operators beside the read:
+
+| Query | Reads |
+| --- | --- |
+| `full` | all 20 columns, each folded into an aggregate that reads its values (`SUM`, `MAX` of a timestamp, `SUM(CHAR_LENGTH(...))` of the string): Flink's columnar rows are lazy, so a field no operator reads is never decoded by `parquet`'s dictionary vectors |
+| `narrow` | `SUM` of `passenger_count`, `trip_distance` and `fare_amount` |
+
+`--parallelism` sets the job's parallelism and the MiniCluster's slots. Before timing, each
+trial runs its query through both formats and fails unless they agree: exactly, except
+`DOUBLE` sums, compared to a relative 1e-9, as the order splits are read in varies between
+jobs over several files. The months are copied to `java.io.tmpdir` first.
+
+The benchmark is a Maven project of its own under `flink/`, so that Flink's planner and the
+parquet-java 1.15 `flink-parquet` brings stay off the main project's classpath. It needs
+`hardwood-flink` in the local repository.
