@@ -95,8 +95,13 @@
   .row.focus [data-epoch].on { opacity: 1; }
   .row.focus g.on polyline { stroke-width: 2.4; }
   .row.focus g.on circle.dot { r: 3.4; }
-  circle.dot.at { r: 4.6; stroke: var(--fg); }
+  /* The hovered point, above the focused epoch's enlarged dots: a ring in its epoch's colour (its stroke). */
+  circle.dot.at, .row.focus g.on circle.dot.at { r: 6; fill: var(--card); stroke-width: 2.5; }
   circle.hit { fill: transparent; stroke: none; cursor: pointer; }
+  svg g[data-epoch], svg line.change { pointer-events: none; }
+  polyline.linehit { fill: none; stroke: transparent; stroke-width: 6; pointer-events: stroke; }
+  line.change { transition: stroke-width 0.12s; }
+  line.change.at { stroke-width: 3; }
   .row.focus .epochs span:not(.on) { opacity: 0.4; }
 
   svg { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
@@ -182,7 +187,7 @@
         <dt>Time per run</dt>
         <dd>The bars beside the latest run: each nightly run, measuring in blue and gates in grey, against the dashed 60-minute target; × marks a run that recorded nothing. Backfills are left out.</dd>
         <dt>Interaction</dt>
-        <dd>Hover a point to see its details and highlight its epoch; click it to open the report of the run that measured it. The charts open on the last 60 days of commits; All shows every recorded row. Drag across any chart to zoom every chart to that time range; Esc or Reset zoom returns.</dd>
+        <dd>Hover a point to see its details and highlight its epoch, or a line for the point on it nearest the pointer; click it to open the report of the run that measured it. The charts open on the last 60 days of commits; All shows every recorded row. Drag across any chart to zoom every chart to that time range; Esc or Reset zoom returns.</dd>
       </dl>
       </details>
     </section>
@@ -339,7 +344,8 @@ function chart(epochs, metric, unit, span, releases, changes) {
   for (const c of changes) {
     if (!inside(c.t)) continue;
     const color = c.status === "regression" ? "var(--regression)" : c.kind === "improvement" ? "var(--improvement)" : "var(--history)";
-    plot.append(el("line", {x1: x(c.t), x2: x(c.t), y1: T, y2: H - B, stroke: color, "stroke-width": 1.5}));
+    plot.append(el("line", {x1: x(c.t), x2: x(c.t), y1: T, y2: H - B, stroke: color, "stroke-width": 1.5,
+      class: "change", "data-change": c.id}));
     const moved = Object.entries(c.metrics).map(([m, v]) => `${m} ${v.percent > 0 ? "+" : ""}${v.percent.toFixed(1)} %`);
     const beside = Object.entries((c.side_by_side || {}).metrics || {})
       .map(([m, v]) => `side by side ${m} ${v.percent > 0 ? "+" : ""}${v.percent.toFixed(1)} %`);
@@ -348,19 +354,41 @@ function chart(epochs, metric, unit, span, releases, changes) {
       c.issue ? "Click the line to open " + c.issue + " ↗" : "Click the line to open its commits on GitHub ↗"]);
     // Without an issue, the commits from the measured one before the change up to its own.
     hit.dataset.href = c.issue || `${HARDWOOD_REPO}compare/${c.before_commit}...${c.commit}`;
+    // Hovered, the change stands out on each chart of the row that shows it.
+    const mark = on => ev => {
+      for (const line of ev.target.closest(".row").querySelectorAll("line.change")) {
+        line.classList.toggle("at", on && line.dataset.change === c.id);
+      }
+    };
+    hit.addEventListener("pointerenter", mark(true));
+    hit.addEventListener("pointerleave", mark(false));
     plot.append(hit);
   }
   // Superseded epochs first, so the current one is drawn on top.
   const order = [...epochs].sort((a, b) => b.rank - a.rank);
-  const hits = [];
+  const hits = [], lineHits = [];
   for (const e of order) {
     const g = el("g", {"data-epoch": e.epoch, class: e.rank ? "superseded" : ""});
     const settled = e.rows.filter(r => !r.verdict && r[metric]);
     const first = settled.findIndex(r => r.t >= span[0]), next = settled.findIndex(r => r.t > span[1]);
     const drawn = first < 0 ? [] : settled.slice(Math.max(0, first - 1), next < 0 ? settled.length : next + 1);
     if (drawn.length > 1) {
-      g.append(el("polyline", {points: drawn.map(r => `${x(r.t)},${y(+r[metric])}`).join(" "),
-        fill: "none", stroke: e.color, "stroke-width": 1.2}));
+      const points = drawn.map(r => `${x(r.t)},${y(+r[metric])}`).join(" ");
+      g.append(el("polyline", {points, fill: "none", stroke: e.color, "stroke-width": 1.2}));
+      // Wider than the line; hovering it hovers the point on it nearest the pointer, as it moves.
+      const hit = el("polyline", {points, class: "linehit"});
+      const near = drawn.filter(r => inside(r.t));
+      const nearest = ev => {
+        if (drag || !near.length) return;
+        const box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * W / box.width;
+        const r = near.reduce((best, r) => Math.abs(x(r.t) - px) < Math.abs(x(best.t) - px) ? r : best);
+        if (hovered && hovered.r === r && hovered.metric === metric) place(ev);
+        else enter(ev, {e, r, metric, unit});
+      };
+      hit.addEventListener("pointerenter", nearest);
+      hit.addEventListener("pointermove", nearest);
+      hit.addEventListener("pointerleave", leave);
+      lineHits.push(hit);
     }
     for (const r of e.rows) {
       if (!r[metric] || !inside(r.t)) continue;
@@ -378,7 +406,9 @@ function chart(epochs, metric, unit, span, releases, changes) {
   }
   const extent = spread(epochs, metric, inside, y);
   if (extent) svg.append(extent);
-  // Hit areas above every mark, in drawing order: older epochs first, so newer ones win where points overlap.
+  // A line's hit area under every marker's; the points' above every mark, in drawing order: older
+  // epochs first, so newer ones win where points overlap.
+  plot.prepend(...lineHits);
   hits.forEach(h => svg.append(h));
   svg.append(el("text", {x: L, y: H - 4}, day(span[0])));
   svg.append(el("text", {x: W - R, y: H - 4, "text-anchor": "end"}, day(span[1])));
@@ -658,6 +688,12 @@ function zoomable(svg) {
     drag = {svg, band, x0, x1: x0, toX, target: ev.target};
     svg.setPointerCapture(ev.pointerId);
     leave();
+    // A hovered line or change marker loses its highlight too: the drag narrows the range.
+    const row = svg.closest(".row");
+    if (row) {
+      highlight(row, null, null);
+      for (const line of row.querySelectorAll("line.change.at")) line.classList.remove("at");
+    }
     ev.preventDefault();
   });
   svg.addEventListener("pointermove", ev => {
@@ -713,7 +749,12 @@ function highlight(row, epoch, key) {
   row.classList.toggle("focus", epoch !== null);
   for (const node of row.querySelectorAll("[data-epoch]")) node.classList.toggle("on", node.dataset.epoch === epoch);
   for (const span of row.querySelectorAll(".epochs span")) span.classList.toggle("on", span.dataset.for === epoch);
-  for (const node of row.querySelectorAll("circle.dot")) node.classList.toggle("at", key !== null && node.dataset.key === key);
+  for (const node of row.querySelectorAll("circle.dot")) {
+    const at = key !== null && node.dataset.key === key;
+    node.classList.toggle("at", at);
+    // Drawn last in its epoch, so its neighbours do not cover the ring.
+    if (at) node.parentNode.append(node);
+  }
 }
 
 function enter(ev, point) {
