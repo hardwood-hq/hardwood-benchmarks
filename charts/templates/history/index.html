@@ -11,21 +11,21 @@
     --bg: #fbfbfa; --fg: #1d1d1b; --muted: #6b6b66; --grid: #e4e4e0; --line: #2f6db5;
     --epoch-2: #f47230; --epoch-3: #6a4ce2; --epoch-4: #00b894;
     --regression: #c2412d; --improvement: #2e8b57; --history: #9a9a94;
-    --release: #b0b0aa; --card: #ffffff;
+    --release: #b0b0aa; --card: #ffffff; --spread: #6d2a7f;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #161615; --fg: #e8e8e4; --muted: #9a9a94; --grid: #2c2c2a; --line: #6ea2e0;
       --epoch-2: #e76624; --epoch-3: #9887ef; --epoch-4: #00a888;
       --regression: #e46a55; --improvement: #5cbf86; --history: #77776f;
-      --release: #55554f; --card: #1e1e1c;
+      --release: #55554f; --card: #1e1e1c; --spread: #c58fd6;
     }
   }
   :root[data-theme="dark"] {
     --bg: #161615; --fg: #e8e8e4; --muted: #9a9a94; --grid: #2c2c2a; --line: #6ea2e0;
     --epoch-2: #e76624; --epoch-3: #9887ef; --epoch-4: #00a888;
     --regression: #e46a55; --improvement: #5cbf86; --history: #77776f;
-    --release: #55554f; --card: #1e1e1c;
+    --release: #55554f; --card: #1e1e1c; --spread: #c58fd6;
   }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, sans-serif; }
   main { max-width: 1240px; margin: 0 auto; padding-block: 16px;
@@ -70,6 +70,8 @@
   .row.flash { box-shadow: 0 0 0 2px var(--chip); }
   .facts a.jump { display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor;
     border-radius: 9px; font-size: 11px; line-height: 16px; text-align: center; color: inherit; text-decoration: none; }
+  .facts div.jumps { margin-top: 2px; }
+  .facts div.jumps a.jump:first-child { margin-left: 0; }
   .facts a.jump:hover { background: var(--chip); border-color: var(--chip); color: var(--card); }
   .row { background: var(--card); border: 1px solid var(--grid); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
   .row h3 { font-size: 14px; margin: 0 0 4px; font-weight: 600; word-break: break-all; }
@@ -102,6 +104,8 @@
   svg g.forks { stroke-opacity: 0.55; }
   svg rect.band { fill: var(--muted); fill-opacity: 0.22; stroke: var(--muted); stroke-opacity: 0.5; pointer-events: none; }
 
+  svg g.spread line { stroke: var(--spread); stroke-width: 1; }
+  svg g.spread text { fill: var(--spread); font-weight: 600; }
   svg text.failed { fill: var(--regression); font-size: 12px; }
   svg rect.nighthit { cursor: pointer; }
   svg g.night:hover rect:not(.nighthit) { filter: brightness(1.2); }
@@ -136,7 +140,7 @@
   <div class="bar">
     <div class="brand"><img src="https://hardwood.dev/latest/assets/hardwood.svg" alt="" width="30" height="30"><h1>Hardwood regression history</h1></div>
     <div class="tools">
-      <div id="zoom"><span id="range"></span><button id="reset" type="button" title="Esc" hidden>Reset zoom</button><span class="seg"><button type="button" data-preset="7">Last 7 days</button><button type="button" data-preset="60" class="on">Last 60 days</button><button type="button" data-preset="all">All</button></span></div>
+      <div id="zoom"><span id="range"></span><button id="reset" type="button" title="Esc" hidden>Reset zoom</button><span class="seg"><button type="button" data-preset="7" title="Last 7 days">7 days</button><button type="button" data-preset="30" title="Last 30 days">30 days</button><button type="button" data-preset="60" title="Last 60 days" class="on">60 days</button><button type="button" data-preset="all" title="Every recorded row">All</button></span></div>
       <label class="machine">Machine <select id="machine"></select></label>
     </div>
   </div>
@@ -166,13 +170,13 @@
         <summary>How to read these charts</summary>
       <dl>
         <dt>Metrics</dt>
-        <dd>Wall, CPU and allocated are per operation; lower is better. Each point sits at the time of the commit it measured; the whiskers on wall time run from the slowest fork's mean to the fastest.</dd>
+        <dd>Wall, CPU and allocated are per operation; lower is better. Each point sits at the time of the commit it measured; the whiskers on wall time run from the slowest fork's mean to the fastest. Each y axis covers the values in view but at least 10 % of its midpoint, so a change of a few percent stays in the middle of the plot. The bar right of a chart runs from the lowest point in view to the highest, labelled with how much higher the highest is.</dd>
         <dt>Heap after GC</dt>
         <dd>The largest heap in use right after a collection in an iteration: live data plus objects promoted and not yet reclaimed. It moves with when collections fall, by as much as 40 % between runs of one commit, so a step in it means more survives a young collection only where GC time moves with it. It is not analysed for change points.</dd>
         <dt>Caller share</dt>
         <dd>The CPU time of the thread calling the benchmark against wall time. Near 1, that thread never waits on Hardwood, and wall time misses decode changes that CPU time still shows.</dd>
         <dt>Change points</dt>
-        <dd>Apache Otava finds them in wall time, CPU and allocation, from a 3, 5 and 1 % change up. A regression at a commit a night measured opens an issue; one at a commit only backfills measured is drawn grey and opens none. Hover a line for the change in the history and, for a new regression, the change when both commits ran again side by side.</dd>
+        <dd>Apache Otava finds them in wall time, CPU and allocation, from a 3, 5 and 1 % change up. A regression at a commit a night measured opens an issue; one at a commit only backfills measured is drawn grey and opens none. Hover a line for the change in the history and, for a new regression, the change when both commits ran again side by side. The latest run lists the change points it found, which can lie at commits measured nights before it; the panel gives their commit dates, and hovering a number the metrics that moved.</dd>
         <dt>Epochs</dt>
         <dd>A new epoch starts when what a contender measures changes, such as its preset. Each epoch has its own colour: the current one blue, superseded ones faded. Unsettled points stay off the line and out of the change-point analysis; a contender whose current epoch has not settled for 3 nights in a row is marked, and opens an issue.</dd>
         <dt>Time per run</dt>
@@ -189,7 +193,8 @@
 <script>
 const METRICS = [["wall_ms", "Wall", "ms"], ["cpu_ms", "CPU", "ms"], ["alloc_bytes", "Allocated", "B"], ["live_bytes", "Heap after GC", "B"],
   ["caller_share", "Caller share", "ratio"]];
-const W = 280, H = 130, L = 46, R = 6, T = 14, B = 18;
+const METRIC_LABELS = Object.fromEntries(METRICS.map(([metric, label]) => [metric, label]));
+const W = 280, H = 130, L = 46, R = 30, T = 14, B = 18;
 // Epoch colours by recency within a contender: the current epoch first. Older epochs past the last slot share grey.
 const EPOCH_COLORS = ["var(--line)", "var(--epoch-2)", "var(--epoch-3)", "var(--epoch-4)"];
 const EPOCH_KEYS = ["script", "preset", "common", "params", "fixture", "method", "code"];
@@ -268,6 +273,20 @@ function differences(meta, other) {
   return out;
 }
 
+// The smallest distance between a chart's bottom and top gridline, relative to their midpoint:
+// values that move less than this sit within the middle of the plot instead of filling it, so
+// noise does not look like a step.
+const MIN_AXIS_SPAN = 0.10;
+
+// The values' range, widened about its midpoint to MIN_AXIS_SPAN, and never below zero.
+function axisRange(values) {
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const mid = (lo + hi) / 2, min = Math.abs(mid) * MIN_AXIS_SPAN;
+  if (hi - lo >= min) return [lo, hi];
+  const bottom = Math.max(0, mid - min / 2);
+  return [bottom, Math.max(hi, bottom + min)];
+}
+
 function chart(epochs, metric, unit, span, releases, changes) {
   const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img"});
   const inside = t => t >= span[0] && t <= span[1];
@@ -279,12 +298,12 @@ function chart(epochs, metric, unit, span, releases, changes) {
   }
   zoomable(svg);
   if (!values.length) { svg.append(el("text", {x: L, y: H / 2}, view ? "no data in this range" : "no data")); return svg; }
-  let lo = Math.min(...values), hi = Math.max(...values);
-  const pad = (hi - lo) * 0.08 || hi * 0.05 || 1;
-  lo -= pad; hi += pad;
+  const [bottom, top] = axisRange(values);
+  const pad = (top - bottom) * 0.08 || top * 0.05 || 1;
+  const lo = bottom - pad, hi = top + pad;
   const x = t => span[1] === span[0] ? L + (W - L - R) / 2 : L + (t - span[0]) / (span[1] - span[0]) * (W - L - R);
   const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  for (const v of [lo + pad, (lo + hi) / 2, hi - pad]) {
+  for (const v of [bottom, (bottom + top) / 2, top]) {
     svg.append(el("line", {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)"}));
     svg.append(el("text", {x: L - 4, y: y(v) + 3, "text-anchor": "end"}, format(v, unit)));
   }
@@ -356,11 +375,36 @@ function chart(epochs, metric, unit, span, releases, changes) {
     }
     plot.append(g);
   }
+  const extent = spread(epochs, metric, inside, y);
+  if (extent) svg.append(extent);
   // Hit areas above every mark, in drawing order: older epochs first, so newer ones win where points overlap.
   hits.forEach(h => svg.append(h));
   svg.append(el("text", {x: L, y: H - 4}, day(span[0])));
   svg.append(el("text", {x: W - R, y: H - 4, "text-anchor": "end"}, day(span[1])));
   return svg;
+}
+
+// How far the highest point in view lies above the lowest: a bar right of the plot from the
+// lowest point's height to the highest's, labelled with the difference as a percentage of the lowest.
+function spread(epochs, metric, inside, y) {
+  let lo = Infinity, hi = -Infinity;
+  for (const e of epochs) for (const r of e.rows) {
+    if (!r[metric] || !inside(r.t)) continue;
+    lo = Math.min(lo, +r[metric]); hi = Math.max(hi, +r[metric]);
+  }
+  if (!(lo > 0) || hi === lo) return null;
+  const p = (hi - lo) / lo * 100;
+  const text = `${p < 10 ? p.toFixed(1) : Math.round(p)} %`;
+  const g = el("g", {class: "spread"});
+  // Clear of the dots at the plot's right edge, hovered ones included.
+  const sx = W - R + 12, y0 = y(lo), y1 = y(hi);
+  g.append(el("line", {x1: sx, x2: sx, y1: y0, y2: y1}));
+  for (const yy of [y0, y1]) g.append(el("line", {x1: sx - 3, x2: sx + 3, y1: yy, y2: yy}));
+  // Read bottom to top beside the bar's middle, kept within the plot's height.
+  const ly = Math.min(H - B - 16, Math.max(T + 16, (y0 + y1) / 2));
+  g.append(el("text", {x: sx + 12, y: ly, "text-anchor": "middle", transform: `rotate(-90 ${sx + 12} ${ly})`}, text));
+  g.append(el("title", {}, `The highest point in view is ${text} above the lowest`));
+  return g;
 }
 
 // The run's forks as a whisker: a thin line from the slowest to the fastest fork's mean, a tick at each.
@@ -417,7 +461,7 @@ function fact(dl, label, ...values) {
   return dd;
 }
 
-function lastNight(panel, nights) {
+function lastNight(panel, nights, changes) {
   const night = nights[nights.length - 1];
   const current = document.createElement("section");
   const h = document.createElement("h3");
@@ -454,9 +498,15 @@ function lastNight(panel, nights) {
       if (night.changes[status]) counts.set(one, {many, status, n: (counts.has(one) ? counts.get(one).n : 0) + night.changes[status]});
     }
     for (const [one, {many, status, n}] of counts) {
-      const line = div(status === "regression" || status === "unstable" ? "bad" : "", `${n} ${n > 1 ? many : one}`);
+      const line = div(status === "regression" || status === "unstable" ? "bad" : "");
+      const text = div("", `${n} ${n > 1 ? many : one} found`);
+      const numbers = div("jumps");
+      line.append(text, numbers);
+      const points = (night.points || []).filter(f => f.status === status);
+      const found = points.map(f => changes.find(c => c.found === night.date && c.status === f.status
+        && c.machine === f.machine && c.benchmark === f.benchmark && c.contender === f.contender));
       // Numbered, the name on hover: a contender's full name would not fit the panel.
-      (night.points || []).filter(f => f.status === status).forEach((f, i) => {
+      const jumps = points.map((f, i) => {
         const a = document.createElement("a");
         a.className = "jump";
         a.style.setProperty("--chip", statusColor(status));
@@ -464,7 +514,23 @@ function lastNight(panel, nights) {
         a.textContent = String(i + 1);
         a.title = `${f.benchmark.replace(/Benchmark$/, "")} · ${f.contender}: show its charts`;
         a.addEventListener("click", ev => { ev.preventDefault(); jump(f); });
-        line.append(a);
+        numbers.append(a);
+        return a;
+      });
+      // A change point lies at the commit where the step is, often one measured nights before the run that
+      // found it: once the series have loaded, each gets its metrics and commit date, the line its dates.
+      shown.rendered.then(() => {
+        const dates = new Set();
+        found.forEach((c, i) => {
+          if (!c) return;
+          const when = isNaN(c.t) ? c.commit.slice(0, 9) : day(c.t);
+          if (!isNaN(c.t)) dates.add(day(c.t));
+          const moved = Object.entries(c.metrics).map(([m, v]) => `${METRIC_LABELS[m] || m} ${v.percent > 0 ? "+" : ""}${v.percent.toFixed(1)} %`);
+          jumps[i].title = `${points[i].benchmark.replace(/Benchmark$/, "")} · ${points[i].contender}: ${moved.join(", ")} at the commit of ${when}; show its charts`;
+        });
+        const sorted = [...dates].sort();
+        if (sorted.length) text.append(sorted.length === 1 ? ` at the commit of ${sorted[0]}`
+          : ` at commits of ${sorted[0]} to ${sorted[sorted.length - 1]}`);
       });
       lines.push(line);
     }
@@ -765,7 +831,7 @@ let shown = {name: null, history: null, machine: null, rendered: Promise.resolve
 function showMachine(name, history, machine) {
   document.getElementById("machine").value = name + "/" + machine;
   shown = {name, history, machine, rendered: render(history, machine)};
-  lastNight(document.getElementById("night"), history.nights || []);
+  lastNight(document.getElementById("night"), history.nights || [], history.changes);
   return shown.rendered;
 }
 
@@ -903,7 +969,7 @@ async function historyOf(name) {
     const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (target) target.scrollIntoView({block: "start"});
   } else {
-    lastNight(document.getElementById("night"), []);
+    lastNight(document.getElementById("night"), [], []);
   }
 })();
 </script>
