@@ -176,7 +176,7 @@
         <dt>Caller share</dt>
         <dd>The CPU time of the thread calling the benchmark against wall time. Near 1, that thread never waits on Hardwood, and wall time misses decode changes that CPU time still shows.</dd>
         <dt>Change points</dt>
-        <dd>Apache Otava finds them in wall time, CPU and allocation, from a 3, 5 and 1 % change up. A regression at a commit a night measured opens an issue; one at a commit only backfills measured is drawn grey and opens none. Hover a line for the change in the history and, for a new regression, the change when both commits ran again side by side. The latest run lists the change points it found, which can lie at commits measured nights before it; the panel gives their commit dates, and hovering a number the metrics that moved.</dd>
+        <dd>Apache Otava finds them in wall time, CPU and allocation, from a 3, 5 and 1 % change up. A regression at a commit a night measured opens an issue; one at a commit only backfills measured is drawn grey and opens none. Hover a line for the change in the history and, for a new regression, the change when both commits ran again side by side; click it to open its issue or, where it has none, the commits between the measured one before it and its own on GitHub. The latest run lists the change points it found, which can lie at commits measured nights before it; the panel gives their commit dates, and hovering a number the metrics that moved.</dd>
         <dt>Epochs</dt>
         <dd>A new epoch starts when what a contender measures changes, such as its preset. Each epoch has its own colour: the current one blue, superseded ones faded. Unsettled points stay off the line and out of the change-point analysis; a contender whose current epoch has not settled for 3 nights in a row is marked, and opens an issue.</dd>
         <dt>Time per run</dt>
@@ -345,8 +345,9 @@ function chart(epochs, metric, unit, span, releases, changes) {
       .map(([m, v]) => `side by side ${m} ${v.percent > 0 ? "+" : ""}${v.percent.toFixed(1)} %`);
     const hit = marker(x(c.t), [STATUS_WORDS[c.status] || c.status,
       `${c.before_commit.slice(0, 9)} → ${c.commit.slice(0, 9)}`, ...moved, ...beside,
-      ...(c.issue ? ["Click the line to open " + c.issue + " ↗"] : [])]);
-    if (c.issue) hit.dataset.href = c.issue;
+      c.issue ? "Click the line to open " + c.issue + " ↗" : "Click the line to open its commits on GitHub ↗"]);
+    // Without an issue, the commits from the measured one before the change up to its own.
+    hit.dataset.href = c.issue || `${HARDWOOD_REPO}compare/${c.before_commit}...${c.commit}`;
     plot.append(hit);
   }
   // Superseded epochs first, so the current one is drawn on top.
@@ -430,6 +431,7 @@ function shortVersions(versions) {
 }
 
 // The rendered reports and run files, on GitHub: the page serves them as raw Markdown.
+const HARDWOOD_REPO = "https://github.com/hardwood-hq/hardwood/";
 const RESULTS_REPO = "https://github.com/hardwood-hq/hardwood-benchmark-results/blob/main/";
 let nightOfRun = new Map();
 
@@ -487,7 +489,7 @@ function lastNight(panel, nights, changes) {
   facts.className = "facts";
   if (night.version) {
     const link = document.createElement("a");
-    link.href = "https://github.com/hardwood-hq/hardwood/commit/" + night.commit;
+    link.href = HARDWOOD_REPO + "commit/" + night.commit;
     link.textContent = night.version.replace(/-SNAPSHOT$/, "");
     link.title = `${night.version} (${night.commit.slice(0, 9)})`;
     fact(facts, "Version", link).className = "version";
