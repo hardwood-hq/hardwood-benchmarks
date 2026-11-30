@@ -190,7 +190,13 @@ public class NullOverheadProbe {
         });
         String prof = System.getProperty("perf.prof");
         if (prof != null && !prof.isBlank()) {
-            opts.addProfiler(prof);
+            int colon = prof.indexOf(':');
+            if (colon < 0) {
+                opts.addProfiler(prof);
+            }
+            else {
+                opts.addProfiler(prof.substring(0, colon), prof.substring(colon + 1));
+            }
         }
         new Runner(opts.build()).run();
     }
