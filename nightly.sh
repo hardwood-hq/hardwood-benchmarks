@@ -308,15 +308,26 @@ case $? in
 esac
 SUMMARY="$RUN/night.summary.json"
 
-# When a contender's epoch starts tonight, its series gets comparison points under the new
-# definition: every release the history page marks, so that each series holds every release,
-# and the commit measured the night before.
+# When a contender is new tonight, or its machine epoch starts, its series gets comparison
+# points: every release the history page marks, so that each series holds every release, and
+# the commit measured the night before. A new epoch of a contender that already has one in the
+# machine epoch gets none: the earlier epoch holds those commits already, and backfilled rows
+# would draw a second, sparser line over the same range of its chart.
 RELEASES="$(cd "$BENCH" && python3 charts/nightly.py releases "$HW" 2>> "$LOG")" \
   || log "the releases could not be listed: a new series gets only the previous night's commit"
-python3 - "$SUMMARY" "$DATA/nights.csv" "$RELEASES" >> "$QUEUE" <<'PY'
+python3 - "$SUMMARY" "$DATA" "$RELEASES" >> "$QUEUE" <<'PY'
 import csv, json, os, sys
-summary, nights, releases = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3].split()
-scripts = sorted({c["script"] for c in summary["contenders"] if c["new"]})
+summary, data, releases = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3].split()
+nights = os.path.join(data, "nights.csv")
+
+def earlier_epoch(c):
+    # Another series file of the contender in the same machine epoch's directory.
+    series = os.path.join(data, os.path.dirname(c["file"]))
+    own = os.path.basename(c["file"])[:-len(".csv")]
+    return any(f.startswith(c["contender"] + "@") and not f.startswith(own + ".")
+               for f in os.listdir(series))
+
+scripts = sorted({c["script"] for c in summary["contenders"] if c["new"] and not earlier_epoch(c)})
 if scripts:
     refs = list(releases)
     if os.path.exists(nights):

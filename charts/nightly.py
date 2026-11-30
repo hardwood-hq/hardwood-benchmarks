@@ -15,7 +15,7 @@ only the page, which `index` writes.
       planned. Either adds the change points it finds to changes.json as found on DATE.
   nightly.py releases CLONE
       Prints the versions of the releases the history page marks from FIRST_RELEASE on, oldest
-      first: what a series whose epoch starts is backfilled with.
+      first: what the series of a new contender or machine epoch is backfilled with.
   nightly.py plan FILE N FIELD
       Prints field FIELD (script, before or after) of the plan's run N, or with N "count"
       the number of runs.

@@ -306,10 +306,13 @@ night, history and improvements included.
 **The queue.** `~/nightly/queue` holds backfills, one per line: a release version or a
 commit, and the scripts to run. After the night's own work the job takes items from it while
 it is within its window; an item that starts runs to completion, and the rest wait for the
-next night. When a contender's epoch or machine epoch starts, the night queues every release
-the history page marks, from 1.0.0.Final, the oldest the benchmarks build against, and the
-previous night's commit for the scripts concerned, so that every
-series holds every release. `--backfill` works through the queue at once, without measuring a
+next night. When a contender is new or its machine epoch starts, the night queues every
+release the history page marks, from 1.0.0.Final, the oldest the benchmarks build against, and
+the previous night's commit for the scripts concerned, so that every
+series holds every release. A new epoch of a contender whose machine epoch already holds an
+earlier one is not backfilled: the earlier epoch covers those commits, and the history page
+draws both epochs in one chart, where backfilled rows would lay a sparser second line over the
+earlier one's range. `--backfill` works through the queue at once, without measuring a
 night. Once a batch of backfills is in, the job runs the analysis over every machine epoch of the machine:
 once, not after each backfill, since Otava fits whatever rows a series has, and a series half
 way through a batch shows steps the rest of it fills in. It records no night and runs nothing
