@@ -46,6 +46,8 @@ import org.openjdk.jmh.runner.options.TimeValue;
 
 import dev.hardwood.InputFile;
 import dev.hardwood.benchmarks.compat.binary.BinaryWindows;
+import dev.hardwood.benchmarks.compat.lists.BooleanElements;
+import dev.hardwood.benchmarks.compat.lists.FloatElements;
 import dev.hardwood.benchmarks.compat.validity.LeafValidity;
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.reader.ColumnReader;
@@ -348,13 +350,15 @@ public class NestedScanBenchmark {
                 }
             }
             case FLOAT -> {
-                for (Float value : list.floats()) {
-                    acc += value == null ? 0 : number(value, cs);
+                FloatElements values = FloatElements.of(list);
+                for (int j = 0; j < values.size(); j++) {
+                    acc += values.isNull(j) ? 0 : number(values.get(j), cs);
                 }
             }
             case BOOLEAN -> {
-                for (Boolean value : list.booleans()) {
-                    acc += value == null ? 0 : number(value ? 1 : 0, cs);
+                BooleanElements values = BooleanElements.of(list);
+                for (int j = 0; j < values.size(); j++) {
+                    acc += values.isNull(j) ? 0 : number(values.get(j) ? 1 : 0, cs);
                 }
             }
         }

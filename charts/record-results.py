@@ -241,6 +241,8 @@ def main():
         json.dump(summary["machine"], f, indent=2, sort_keys=True)
 
     metas = summary["metas"]
+    if not metas:
+        raise SystemExit("record-results: the run recorded no benchmark results")
     built = metas[next(iter(metas))].get("hardwood", "")
     m = re.search(r"\(([0-9a-f]{7,40})\)", built)
     if not m:
