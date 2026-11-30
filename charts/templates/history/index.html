@@ -34,7 +34,9 @@
   header .bar { max-width: 1240px; margin: 0 auto; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 10px; }
   h1 { font-size: 21px; margin: 0; line-height: 1.2; font-weight: 650; }
-  .tools { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--muted); }
+  /* A row of its own under the title: the date range left, the machine picker right. */
+  .tools { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+  .tools .machine { margin-left: auto; }
   .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; margin: 14px 0 6px; }
   @media (max-width: 760px) { .panels { grid-template-columns: minmax(0, 1fr); } }
   .panel { background: var(--card); border: 1px solid var(--grid); border-radius: 6px; padding: 10px 14px; font-size: 13px; }
@@ -145,7 +147,7 @@
   <div class="bar">
     <div class="brand"><img src="https://hardwood.dev/latest/assets/hardwood.svg" alt="" width="30" height="30"><h1>Hardwood regression history</h1></div>
     <div class="tools">
-      <div id="zoom"><span id="range"></span><button id="reset" type="button" title="Esc" hidden>Reset zoom</button><span class="seg"><button type="button" data-preset="7" title="Last 7 days">7 days</button><button type="button" data-preset="30" title="Last 30 days">30 days</button><button type="button" data-preset="60" title="Last 60 days" class="on">60 days</button><button type="button" data-preset="all" title="Every recorded row">All</button></span></div>
+      <div id="zoom"><span id="range"></span><button id="reset" type="button" title="Esc" hidden>Reset zoom</button><span class="seg"><button type="button" data-preset="7" title="Last 7 days">7 days</button><button type="button" data-preset="30" title="Last 30 days">30 days</button><button type="button" data-preset="60" title="Last 60 days" class="on">60 days</button><button type="button" data-preset="all" title="Every recorded row">All</button></span><button id="refresh" type="button" title="Fetch the latest results, keeping the zoom and scroll position">Refresh</button></div>
       <label class="machine">Machine <select id="machine"></select></label>
     </div>
   </div>
@@ -187,7 +189,7 @@
         <dt>Time per run</dt>
         <dd>The bars beside the latest run: each nightly run, measuring in blue and gates in grey, against the dashed 60-minute target; × marks a run that recorded nothing. Backfills are left out.</dd>
         <dt>Interaction</dt>
-        <dd>Hover a point to see its details and highlight its epoch, or a line for the point on it nearest the pointer; click it to open the report of the run that measured it. The charts open on the last 60 days of commits; All shows every recorded row. Drag across any chart to zoom every chart to that time range; Esc or Reset zoom returns.</dd>
+        <dd>Hover a point to see its details and highlight its epoch, or a line for the point on it nearest the pointer; click it to open the report of the run that measured it. The charts open on the last 60 days of commits; All shows every recorded row. Drag across any chart to zoom every chart to that time range; Esc or Reset zoom returns. Refresh fetches the latest results and redraws the charts in place, keeping the zoom and the scroll position.</dd>
       </dl>
       </details>
     </section>
@@ -878,6 +880,53 @@ function showMachine(name, history, machine) {
   return shown.rendered;
 }
 
+// Refresh: fetches every machine's history again and redraws the machine epoch on show in place,
+// keeping the zoom, the preset and the row at the top of the window where they are.
+async function refresh() {
+  const button = document.getElementById("refresh"), select = document.getElementById("machine");
+  // Picking a machine meanwhile would draw into the same zoom state as this redraw.
+  button.disabled = select.disabled = true;
+  button.textContent = "Refreshing…";
+  try {
+    const before = shown;
+    await before.rendered;
+    await loadHistories();
+    const history = histories.get(before.name);
+    if (!history || !history.machine_epochs[before.machine]) {
+      await pick(select.value);
+      return;
+    }
+    const built = await build(history, before.machine);
+    const anchor = topRow();
+    leave();
+    document.getElementById("content").replaceChildren(built);
+    lastNight(document.getElementById("night"), history.nights || [], history.changes);
+    shown = {...before, history, rendered: Promise.resolve()};
+    showRange();
+    if (anchor) {
+      const row = document.getElementById(anchor.id);
+      if (row) window.scrollBy(0, row.getBoundingClientRect().top - anchor.top);
+    }
+    button.title = "Fetched " + new Date().toLocaleTimeString();
+  } catch (e) {
+    button.title = "Refresh failed: " + e.message;
+    throw e;
+  } finally {
+    button.disabled = select.disabled = false;
+    button.textContent = "Refresh";
+  }
+}
+
+// The first row that shows below the sticky header, and where it sits in the window.
+function topRow() {
+  const below = document.querySelector("header.top").getBoundingClientRect().bottom;
+  for (const row of document.querySelectorAll("#content .row")) {
+    const box = row.getBoundingClientRect();
+    if (box.bottom > below) return {id: row.id, top: box.top};
+  }
+  return null;
+}
+
 async function jump(f) {
   if (f.machine && f.machine !== shown.machine && shown.history.machine_epochs[f.machine]) await showMachine(shown.name, shown.history, f.machine);
   await shown.rendered;
@@ -893,6 +942,15 @@ async function jump(f) {
 async function render(history, machine) {
   const content = document.getElementById("content");
   content.textContent = "Loading…";
+  view = null;
+  content.replaceChildren(await build(history, machine));
+  showRange();
+}
+
+// The charts of one machine epoch, in a fragment for the caller to put in place. The zoom stays
+// as it is: render resets it before, a refresh keeps it.
+async function build(history, machine) {
+  const content = document.createDocumentFragment();
   const series = history.series.filter(s => s.machine === machine);
   await Promise.all(series.map(async s => {
     const rows = [...await csv(s.file), ...await csv(s.unsettled)];
@@ -904,7 +962,6 @@ async function render(history, machine) {
   }));
   const all = series.flatMap(s => s.rows);
   full = [Math.min(...all.map(r => r.t)), Math.max(...all.map(r => r.t))];
-  view = null;
   drawn.length = 0;
   // Releases at the commits of main their tags were cut from; a history.json from before the tags has only the measured ones.
   const tagged = new Map((history.releases || []).map(r => [r.version, {version: r.version, t: Date.parse(r.time),
@@ -928,7 +985,6 @@ async function render(history, machine) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   }
-  content.textContent = "";
   let benchmark = null;
   for (const [key, epochs] of [...groups.entries()].sort()) {
     const [cls, contender] = key.split("\u0000");
@@ -968,14 +1024,14 @@ async function render(history, machine) {
     for (const [metric, label, unit] of METRICS) {
       const box = div("chart");
       const d = {box, epochs, metric, unit, releases, changes: own.filter(c => metric !== "live_bytes" && metric in c.metrics)};
-      box.append(div("title", label), chart(d.epochs, d.metric, d.unit, base(), d.releases, d.changes));
+      box.append(div("title", label), chart(d.epochs, d.metric, d.unit, view || base(), d.releases, d.changes));
       drawn.push(d);
       charts.append(box);
     }
     row.append(charts);
     content.append(row);
   }
-  showRange();
+  return content;
 }
 
 // A machine's history, its paths made relative to the page: each machine's directory holds its own.
@@ -989,10 +1045,15 @@ async function historyOf(name) {
   return history;
 }
 
-(async () => {
+// Every machine's history, and an option in the machine list for each of its machine epochs; the
+// option picked stays picked while it is still there.
+let histories = new Map();
+async function loadHistories() {
   const names = await (await fetch("machines.json", {cache: "no-cache"})).json();
-  const histories = new Map(await Promise.all(names.map(async name => [name, await historyOf(name)])));
+  histories = new Map(await Promise.all(names.map(async name => [name, await historyOf(name)])));
   const select = document.getElementById("machine");
+  const picked = select.value;
+  select.replaceChildren();
   for (const [name, history] of histories) {
     for (const [id, m] of Object.entries(history.machine_epochs)) {
       const option = document.createElement("option");
@@ -1001,11 +1062,19 @@ async function historyOf(name) {
       select.append(option);
     }
   }
-  const pick = value => {
-    const [name, machine] = value.split("/");
-    return showMachine(name, histories.get(name), machine);
-  };
+  if ([...select.options].some(o => o.value === picked)) select.value = picked;
+}
+
+function pick(value) {
+  const [name, machine] = value.split("/");
+  return showMachine(name, histories.get(name), machine);
+}
+
+(async () => {
+  await loadHistories();
+  const select = document.getElementById("machine");
   select.addEventListener("change", () => pick(select.value));
+  document.getElementById("refresh").addEventListener("click", refresh);
   if (select.options.length) {
     await pick(select.value);
     // A link to a contender (#Benchmark.contender) scrolls to it once its charts are there.
