@@ -25,6 +25,7 @@ Each directory here but `current` is a *concern*:
 | `lists` | `FloatElements`, `BooleanElements`: `PqFloatList` / `PqBooleanList`, or a boxed `List` (1.0 to CR1) | — |
 | `dictionary-ids` | probe: `ColumnReader.getDictionaryIds()` | 1.1.0.Beta2 |
 | `fixed-list-fast-path` | probe: `ReaderConfig` | 1.1.0.Beta1 |
+| `fixed-list-fast-path-default` | none: the fast path on by default, turned off by the internal property `hardwood.internal.fixedListFastPath` instead of switched by the reader option | 1.1.0.CR2 |
 | `s3-output-file` | probe: `S3Source.outputFile` | 1.1.0.CR1 |
 | `alp` | probe: `ColumnEncoding.ALP` | 1.1.0.CR1 |
 | `filter-unprojected` | none: the row reader filtering on a column outside its projection, behaviour no compile can detect | 1.1.0.Beta2 |
@@ -48,7 +49,10 @@ A package names the features it cannot run without in its `REQUIRES` file
 one, prints `Not supported by hardwood-core …` and exits 0 without running. A benchmark that runs without some of its contenders or
 parameter values asks `Features.supported(...)` (the unsupported features reach the JVM in
 `-Dbench.unsupported`) and reports what it leaves out with `Features.reportUnsupported(...)`;
-`FloatEncodingBenchmark` drops `ALP` that way. `run-regression.sh` lists both under "Not
+`FloatEncodingBenchmark` drops `ALP` that way. A concern with only a `since` can also stand for
+behaviour that changed rather than a feature that is missing: `fixed-list-fast-path-default`
+is "unsupported" on versions that switch the fixed-size-list fast path the older way, and
+`FastPathReaders` asks for it to choose the mechanism, leaving nothing out. `run-regression.sh` lists both under "Not
 run", and treats a script that does not build as a defect.
 
 ## When the API changes

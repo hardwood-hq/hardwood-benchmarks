@@ -36,13 +36,11 @@ import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
 
 import dev.hardwood.HardwoodContext;
-import dev.hardwood.InputFile;
 import dev.hardwood.benchmarks.BenchContext;
 import dev.hardwood.benchmarks.BenchReport;
 import dev.hardwood.benchmarks.compat.lists.FloatElements;
 import dev.hardwood.reader.ColumnReader;
 import dev.hardwood.reader.ParquetFileReader;
-import dev.hardwood.reader.ReaderConfig;
 import dev.hardwood.reader.RowReader;
 import dev.hardwood.row.PqList;
 
@@ -75,10 +73,10 @@ import dev.hardwood.row.PqList;
 /// The corpus is generated on demand by [FixedSizeListFileGenerator] (required
 /// `LIST` of required elements — max def level 1), so a plain `run-fixedlist.sh`
 /// both generates and measures. A warm-cache, in-memory read is what this measures,
-/// so the files should fit in page cache. The fast path is opt-in (off by
-/// default), so both configs set the option explicitly; it changes only decode
-/// speed, never the values — `--gate` proves `fast` and `baseline` fold to an
-/// identical sum before any timing counts.
+/// so the files should fit in page cache. [FastPathReaders] switches the fast path
+/// the way the Hardwood version does; it changes only decode speed, never the
+/// values — `--gate` proves `fast` and `baseline` decode bit-identical values
+/// before any timing counts.
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MILLISECONDS)
 @State(Scope.Benchmark)
@@ -113,12 +111,9 @@ public class FixedSizeListScanBenchmark {
     private Path listPath;
     private Path flatPath;
 
-    /// One shared context (thread pool + native pools) backs both configs; the fast
-    /// path enabled and disabled differ only in [ReaderConfig], measured on the
-    /// same file.
+    /// One shared context (thread pool + native pools) backs the fast path and the
+    /// baseline, measured on the same file.
     private HardwoodContext context;
-    private ReaderConfig fastConfig;
-    private ReaderConfig noFastConfig;
 
     @Setup(Level.Trial)
     public void setup() throws IOException {
@@ -131,8 +126,6 @@ public class FixedSizeListScanBenchmark {
         listPath = FixedSizeListFileGenerator.listFile(dir, k, totalValues);
         flatPath = FixedSizeListFileGenerator.flatFile(dir, k, totalValues);
         context = BenchContext.create();
-        fastConfig = ReaderConfig.builder().option("hardwood.fixed-list-fast-path", "true").build();
-        noFastConfig = ReaderConfig.builder().option("hardwood.fixed-list-fast-path", "false").build();
     }
 
     @TearDown(Level.Trial)
@@ -142,34 +135,34 @@ public class FixedSizeListScanBenchmark {
 
     @Benchmark
     public double columnFast() throws IOException {
-        return sumColumn(listPath, LIST_COLUMN, context, fastConfig, k);
+        return sumColumn(listPath, LIST_COLUMN, context, true, k);
     }
 
     @Benchmark
     public double columnBaseline() throws IOException {
-        return sumColumn(listPath, LIST_COLUMN, context, noFastConfig, k);
+        return sumColumn(listPath, LIST_COLUMN, context, false, k);
     }
 
     @Benchmark
     public double rowFast() throws IOException {
-        return sumRows(listPath, LIST_FIELD, context, fastConfig);
+        return sumRows(listPath, LIST_FIELD, context, true);
     }
 
     @Benchmark
     public double rowBaseline() throws IOException {
-        return sumRows(listPath, LIST_FIELD, context, noFastConfig);
+        return sumRows(listPath, LIST_FIELD, context, false);
     }
 
     @Benchmark
     public double flatFloor() throws IOException {
-        return sumColumn(flatPath, FLAT_COLUMN, context, fastConfig, 1);
+        return sumColumn(flatPath, FLAT_COLUMN, context, true, 1);
     }
 
     /// Full scan of a float leaf through the column reader: pull each batch's
     /// `float[]` and fold every value. On the LIST column this is what the fast
     /// path accelerates; on the flat column it is the decode floor.
     private static double sumColumn(Path path, String column, HardwoodContext context,
-                                    ReaderConfig config, int valuesPerRow) throws IOException {
+                                    boolean fastPath, int valuesPerRow) throws IOException {
         // -Dperf.batchSize forces an explicit batch size, overriding the fan-out-aware
         // auto-sizing. It is expressed in leaf *values* and converted to the reader's
         // record count (`values / valuesPerRow`: k for the LIST column, 1 for the flat
@@ -180,7 +173,7 @@ public class FixedSizeListScanBenchmark {
         // decode difference.
         int batchValues = Integer.getInteger("perf.batchSize", 0);
         double sum = 0;
-        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path), context, config);
+        try (ParquetFileReader reader = FastPathReaders.open(path, context, fastPath);
              ColumnReader col = batchValues > 0
                      ? reader.buildColumnReader(column).batchSize(Math.max(1, batchValues / valuesPerRow)).build()
                      : reader.columnReader(column)) {
@@ -228,9 +221,9 @@ public class FixedSizeListScanBenchmark {
     /// reconstruction the detector removes (the per-element boxing is common to
     /// both, so it cancels out of the delta).
     private static double sumRows(Path path, String field, HardwoodContext context,
-                                  ReaderConfig config) throws IOException {
+                                  boolean fastPath) throws IOException {
         double sum = 0;
-        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path), context, config);
+        try (ParquetFileReader reader = FastPathReaders.open(path, context, fastPath);
              RowReader rows = reader.rowReader()) {
             while (rows.hasNext()) {
                 rows.next();
@@ -301,8 +294,6 @@ public class FixedSizeListScanBenchmark {
         Path dir = Path.of(dataDir());
         System.out.println("Correctness gate — fast path vs reconstruction baseline vs flat floor:");
         try (HardwoodContext context = BenchContext.create()) {
-            ReaderConfig fast = ReaderConfig.builder().option("hardwood.fixed-list-fast-path", "true").build();
-            ReaderConfig base = ReaderConfig.builder().option("hardwood.fixed-list-fast-path", "false").build();
             long totalValues = totalValues();
             for (int k : ks) {
                 Path listPath = FixedSizeListFileGenerator.listFile(dir, k, totalValues);
@@ -310,10 +301,10 @@ public class FixedSizeListScanBenchmark {
                 // Bit-exact fast-vs-baseline comparison; the returned sum is folded from
                 // the fast side and reused for the rounding-tolerant cross-path checks.
                 double columnSum = compareColumn("k=" + k + " column fast vs baseline",
-                        listPath, LIST_COLUMN, context, fast, base, k);
+                        listPath, LIST_COLUMN, context, k);
                 double rowSum = compareRows("k=" + k + " row fast vs baseline",
-                        listPath, LIST_FIELD, context, fast, base);
-                double flat = sumColumn(flatPath, FLAT_COLUMN, context, fast, 1);
+                        listPath, LIST_FIELD, context);
+                double flat = sumColumn(flatPath, FLAT_COLUMN, context, true, 1);
                 requireClose("k=" + k + " column vs flat floor", columnSum, flat);
                 requireClose("k=" + k + " row vs column", rowSum, columnSum);
                 System.out.printf("  OK  k=%-5d sum=%s%n", k, columnSum);
@@ -327,13 +318,12 @@ public class FixedSizeListScanBenchmark {
     /// and returns the fast side's value sum. A fixed record batch is forced on both
     /// readers so their batch boundaries align for the pairwise compare.
     private static double compareColumn(String label, Path path, String column,
-                                        HardwoodContext context, ReaderConfig fast, ReaderConfig base,
-                                        int valuesPerRow) throws IOException {
+                                        HardwoodContext context, int valuesPerRow) throws IOException {
         int batchRecords = Math.max(1, (1 << 20) / Math.max(1, valuesPerRow));
         double sum = 0;
         long index = 0;
-        try (ParquetFileReader fr = ParquetFileReader.open(InputFile.of(path), context, fast);
-             ParquetFileReader br = ParquetFileReader.open(InputFile.of(path), context, base);
+        try (ParquetFileReader fr = FastPathReaders.open(path, context, true);
+             ParquetFileReader br = FastPathReaders.open(path, context, false);
              ColumnReader fc = fr.buildColumnReader(column).batchSize(batchRecords).build();
              ColumnReader bc = br.buildColumnReader(column).batchSize(batchRecords).build()) {
             while (true) {
@@ -366,11 +356,11 @@ public class FixedSizeListScanBenchmark {
     /// Scans the row reader with the fast path on and off in lockstep, asserting every
     /// element of every list is bit-for-bit equal, and returns the fast side's value sum.
     private static double compareRows(String label, Path path, String field,
-                                      HardwoodContext context, ReaderConfig fast, ReaderConfig base) throws IOException {
+                                      HardwoodContext context) throws IOException {
         double sum = 0;
         long row = 0;
-        try (ParquetFileReader fr = ParquetFileReader.open(InputFile.of(path), context, fast);
-             ParquetFileReader br = ParquetFileReader.open(InputFile.of(path), context, base);
+        try (ParquetFileReader fr = FastPathReaders.open(path, context, true);
+             ParquetFileReader br = FastPathReaders.open(path, context, false);
              RowReader fastRows = fr.rowReader();
              RowReader baseRows = br.rowReader()) {
             while (true) {
@@ -453,11 +443,13 @@ public class FixedSizeListScanBenchmark {
             opts.param("k", kOverride.split(","));
         }
         // JMH forks a fresh JVM that does not inherit -D props; forward perf.* so
-        // the forked benchmark sees the data directory, etc. jvmArgsAppend overwrites
-        // on each call, so collect every forwarded prop and pass them in one call.
+        // the forked benchmark sees the data directory, etc., and bench.unsupported so
+        // FastPathReaders switches the fast path the way the fork's Hardwood version does.
+        // jvmArgsAppend overwrites on each call, so collect every forwarded prop and pass
+        // them in one call.
         List<String> forwarded = new ArrayList<>();
         System.getProperties().forEach((key, value) -> {
-            if (((String) key).startsWith("perf.")) {
+            if (((String) key).startsWith("perf.") || key.equals("bench.unsupported")) {
                 forwarded.add("-D" + key + "=" + value);
             }
         });
