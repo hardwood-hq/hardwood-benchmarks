@@ -33,4 +33,9 @@ public final class LeafValidity {
     public boolean isNull(int i) {
         return validity.isNull(i);
     }
+
+    /// The batch's bitmap, bit `i` set when value `i` is present, or `null` when no value is null.
+    public long[] words() {
+        return validity.words();
+    }
 }

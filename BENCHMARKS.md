@@ -25,6 +25,7 @@ Related documents:
 | [`run-window.sh`](#time-window--run-windowsh) | regression-only | Row groups before a time window skipped, fully matching ones not filtered row by row |
 | [`run-dictfilter.sh`](#dictionary-filter--run-dictfiltersh) | regression-only | A string `IN` predicate decided once per dictionary entry |
 | [`run-binary.sh`](#plain-binary-scan--run-binarysh) | regression-only | `PLAIN` string bytes from page to batch |
+| [`run-nullable.sh`](#nullable-scan--run-nullablesh) | regression-only | Fixed-width values of pages whose nulls fall at random rows |
 | [`run-encodings.sh`](#floating-point-encodings--run-encodingssh) | regression-only | Read and write time of each `DOUBLE` encoding beside its size |
 | [`run-1brc.sh`](#1brc-over-parquet--run-1brcsh) | regression-only | A scan whose consumer works per row, one thread and one per split |
 | [`run-write.sh`](#writes--run-writesh) | regression-only | Encode throughput and compressed size |
@@ -188,6 +189,19 @@ in one row of ten, of 8 to 24 letters. `hardwoodColumnViews` reads every value t
 column readers' byte views, `hardwoodRowStrings` every value as a `String` through the row
 reader. The gate checks that every page of both columns is `PLAIN` and that both contenders
 agree with parquet-java. Needs hardwood-core 1.1.0.Beta2 or later.
+
+## Nullable scan — `run-nullable.sh`
+
+A full read of three optional fixed-width columns through the column readers, over two
+generated files of 5M rows, uncompressed: one with 10 % and one with 50 % nulls, drawn at
+random per row and column, so every page interleaves nulls and values. `plain` is a `DOUBLE`
+stored `PLAIN`, `split` a `DOUBLE` stored `BYTE_STREAM_SPLIT`, `dict` an `INT64` of 1,000
+distinct values, dictionary-encoded; the doubles are a seeded random walk rounded to two
+decimals. `hardwoodColumns` sums the raw bits of every non-null value, masked by the
+validity bitmap rather than branched on, so that the consumer does not mispredict at random
+nulls and the time is the reader's. It runs once per file (`--nulls`). The gate checks that
+every column chunk is stored as its column's name says and that the read agrees with
+parquet-java.
 
 ## Floating-point encodings — `run-encodings.sh`
 
