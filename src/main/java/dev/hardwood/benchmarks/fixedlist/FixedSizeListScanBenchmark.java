@@ -39,6 +39,7 @@ import dev.hardwood.HardwoodContext;
 import dev.hardwood.InputFile;
 import dev.hardwood.benchmarks.BenchContext;
 import dev.hardwood.benchmarks.BenchReport;
+import dev.hardwood.benchmarks.compat.lists.FloatElements;
 import dev.hardwood.reader.ColumnReader;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.reader.ReaderConfig;
@@ -237,7 +238,7 @@ public class FixedSizeListScanBenchmark {
                 if (vec == null) {
                     continue;
                 }
-                List<Float> floats = vec.floats();
+                FloatElements floats = FloatElements.of(vec);
                 int size = vec.size();
                 for (int i = 0; i < size; i++) {
                     sum += floats.get(i);
@@ -394,8 +395,8 @@ public class FixedSizeListScanBenchmark {
                         throw new IllegalStateException(
                                 label + ": list size differs at row " + row + " (" + size + " != " + baseVec.size() + ")");
                     }
-                    List<Float> fastFloats = fastVec.floats();
-                    List<Float> baseFloats = baseVec.floats();
+                    FloatElements fastFloats = FloatElements.of(fastVec);
+                    FloatElements baseFloats = FloatElements.of(baseVec);
                     for (int i = 0; i < size; i++) {
                         if (Float.floatToRawIntBits(fastFloats.get(i)) != Float.floatToRawIntBits(baseFloats.get(i))) {
                             throw new IllegalStateException(

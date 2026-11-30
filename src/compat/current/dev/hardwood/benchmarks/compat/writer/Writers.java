@@ -21,8 +21,8 @@ import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.WriterConfig;
 
 /// The parts of Hardwood's writer API that differ between versions, as this version has them:
-/// `WriterConfig.Builder.compression`, `FileSchema.Builder.primitive` and a writer created on a
-/// `HardwoodContext` (1.1.0.CR1 and later).
+/// `WriterConfig.Builder.compression`, `FileSchema.Builder.primitive` declaring an annotated
+/// column by its annotation, and a writer created on a `HardwoodContext`.
 public final class Writers {
 
     private Writers() {
@@ -48,6 +48,6 @@ public final class Writers {
     /// Appends a primitive column annotated with `logicalType`.
     public static FileSchema.Builder primitive(FileSchema.Builder schema, String name, PhysicalType type,
                                                RepetitionType repetition, LogicalType logicalType) {
-        return schema.primitive(name, type, repetition, c -> c.logicalType(logicalType));
+        return schema.primitive(name, logicalType, repetition, c -> c.physicalType(type));
     }
 }

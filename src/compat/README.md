@@ -21,7 +21,8 @@ Each directory here but `current` is a *concern*:
 | --- | --- | --- |
 | `validity` | `LeafValidity`: `dev.hardwood.Validity`, or `dev.hardwood.reader.Validity` (1.0) | — |
 | `binary` | `BinaryWindows`: `BinaryValues`, the buffer with starts and ends (Beta2, Beta3), or with offsets (1.0, Beta1) | — |
-| `writer` | `Writers`: `compression` / `primitive` / a writer on a context, or `codec` / `addColumn` (Beta1 to Beta3) | 1.1.0.Beta1 |
+| `writer` | `Writers`: `compression` / `primitive` by annotation / a writer on a context, or `primitive` by physical type with `logicalType` (CR1), or `codec` / `addColumn` (Beta1 to Beta3) | 1.1.0.Beta1 |
+| `lists` | `FloatElements`, `BooleanElements`: `PqFloatList` / `PqBooleanList`, or a boxed `List` (1.0 to CR1) | — |
 | `dictionary-ids` | probe: `ColumnReader.getDictionaryIds()` | 1.1.0.Beta2 |
 | `fixed-list-fast-path` | probe: `ReaderConfig` | 1.1.0.Beta1 |
 | `s3-output-file` | probe: `S3Source.outputFile` | 1.1.0.CR1 |
