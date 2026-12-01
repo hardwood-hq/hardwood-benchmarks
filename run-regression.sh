@@ -26,7 +26,9 @@ Usage: ./run-regression.sh [options] VERSION [VERSION ...]
                     first, interleaved in each round, and the verdict compares the first
                     with the last
   --profile P       quick (default): the contenders of $(IFS=,; echo "${QUICK[*]}") that
-                      cover the core read and write paths, for development
+                      cover the core read and write paths, for development, in one fork
+                      and without the gates; with --only, any script, all of its
+                      contenders where it marks none for quick
                     nightly: every script's contenders: $(IFS=,; echo "${ALL[*]}")
                     smoke: every script's contenders, one 1 s iteration in one fork without
                       warmup and S3 without emulated latency, to check that each version
@@ -47,8 +49,9 @@ sources: the script, bench-common.sh, pom.xml, src/compat, the shared classes an
 packages of the benchmarks it runs, the files git tracks among them. Its fixtures are generated or downloaded by those
 sources, so they are covered by the same hash. Passed gates are kept in
 \${XDG_CACHE_HOME:-~/.cache}/hardwood-benchmarks/gates. A script whose gate fails is not
-timed, and the run exits 1. A preset warms its contenders until they settle on a 1.50 GHz
-Intel N300 and runs each in three forks, with RegressionProfiler recording CPU, JIT and GC
+timed, and the run exits 1. The quick profile runs no gate: the nightly run gates the same
+sources. A preset warms its contenders until they settle on a 1.50 GHz
+Intel N300 and runs each in three forks (one in the quick profile), with RegressionProfiler recording CPU, JIT and GC
 time, allocation and the heap-after-collection peak beside each iteration's time. A contender that had
 not settled, or whose forks disagree, gets that as its verdict. progress.log records each
 script's time. When run-s3.sh is among them, the emulated S3 endpoint (./s3-env.sh) is
@@ -223,7 +226,7 @@ done
 # of them.
 gate_failed=()
 for s in "${SCRIPTS[@]}"; do
-  if [ -z "$SMOKE" ] && ! gate "$s" "${VERSIONS[${#VERSIONS[@]}-1]}"; then
+  if [ -z "$SMOKE" ] && [ "$PROFILE" != quick ] && ! gate "$s" "${VERSIONS[${#VERSIONS[@]}-1]}"; then
     gate_failed+=("$s")
     continue
   fi
