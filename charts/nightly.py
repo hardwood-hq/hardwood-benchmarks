@@ -354,9 +354,12 @@ def reconcile(results, changes, test, file, positions, current, found):
             continue
         estimate = remaining_new.pop(new_index)
         old = remaining_old.pop(old_index)
-        if "side_by_side" in old and commit_pair(old) != commit_pair(estimate):
-            evidence = dict(old.pop("side_by_side"), before_commit=old["before_commit"], commit=old["commit"])
-            old.setdefault("previous_side_by_side", []).append(evidence)
+        if commit_pair(old) != commit_pair(estimate):
+            # A side-by-side run measured the old commit pair, not the new one.
+            old.pop("side_by_side", None)
+        if "issue" in old and estimate["kind"] == "regression":
+            # Alerted (or muted) stays a regression, even where the step moves to a commit only a backfill measured.
+            estimate["status"] = "regression"
         old.update(estimate)
 
     for old in remaining_old.values():
@@ -605,9 +608,8 @@ def run_times(progress):
     return out
 
 
-def night_list(results, changes):
-    """Each night that wrote a report: what it measured and in how long, or why it recorded nothing,
-    how many change points of each status it found, and the contender of each, for the page to link."""
+def night_list(results):
+    """Each night that wrote a report: what it measured and in how long, or why it recorded nothing."""
     measured = {n["date"]: n for n in rows_of(os.path.join(results, "nights.csv"))}
     out = []
     for path in sorted(glob.glob(os.path.join(results, "reports", "????-??-??.md"))):
@@ -629,13 +631,6 @@ def night_list(results, changes):
             with open(path) as f:
                 status = [l.strip() for l in f if l.strip() and not l.startswith("#")]
             night["status"] = status[0] if status else "nothing recorded"
-        found, points = {}, []
-        for c in changes:
-            if c["found"] == date:
-                found[c["status"]] = found.get(c["status"], 0) + 1
-                points.append({k: c.get(k) for k in ("status", "benchmark", "contender", "machine", "issue")})
-        night["changes"] = found
-        night["points"] = points
         out.append(night)
     return out
 
@@ -662,7 +657,7 @@ def page(args):
          {"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
           "series": series, "machine_epochs": machine_epochs, "changes": changes,
           "releases": releases(args.hardwood) if args.hardwood else [],
-          "nights": night_list(args.results, changes)})
+          "nights": night_list(args.results)})
     print("page: {} series".format(len(series)))
 
 

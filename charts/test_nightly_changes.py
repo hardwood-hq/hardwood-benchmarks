@@ -30,7 +30,9 @@ class ReanalysisTest(unittest.TestCase):
         return json.loads((self.root / "changes.json").read_text())
 
     def test_backfill_revises_known_interval_and_keeps_alert_identity(self):
+        (self.root / "nights.csv").write_text("date,run,commit\n2026-11-21,2026-11-21T03:00:00Z,C\n")
         old, = self.analyze("AC", [point("C")])
+        self.assertEqual(old["status"], "regression")
         old.update(issue="https://example.org/1", side_by_side={"metrics": {}})
         nightly.save(self.root / "changes.json", [old])
         self.args.date = "2026-11-22"
@@ -39,9 +41,9 @@ class ReanalysisTest(unittest.TestCase):
         self.assertEqual(revised["metrics"]["wall_ms"]["percent"], 50)
         for key in ("id", "issue", "found"):
             self.assertEqual(revised[key], old[key])
+        # Only a backfill measured B, but the step already has an issue.
+        self.assertEqual(revised["status"], "regression")
         self.assertNotIn("side_by_side", revised)
-        archived, = revised["previous_side_by_side"]
-        self.assertEqual((archived["before_commit"], archived["commit"]), ("A", "C"))
         self.assertEqual(self.analyze("ABC", [point("B", 12, 18)]), [revised])
 
     def test_withdrawn_finding_returns_inside_original_interval(self):

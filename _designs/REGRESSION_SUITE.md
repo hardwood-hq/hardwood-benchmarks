@@ -226,7 +226,7 @@ change point, old ones included, and one may shift by a row or two as rows arriv
 
 | Status | Meaning |
 |---|---|
-| `regression` | worse, at a commit a night measured as its own (`nights.csv`); an issue is opened |
+| `regression` | worse, at a commit a night measured as its own (`nights.csv`), or a step that already has an issue; an issue is opened |
 | `history` | worse, at a commit only a backfill measured; alerts no one |
 | `improvement` | better |
 | `superseded` | Otava no longer finds this step in the series. Its record remains available in `changes.json`. |
@@ -270,8 +270,9 @@ different metric crosses its threshold. A shifted step must share a metric that 
 the same direction. Active findings can move within the previous commit range widened by
 `SHIFT_ROWS`. A superseded finding can return inside its last recorded range. If a step splits, prefer the candidate with the closest percentage changes
 across the metrics, counting an absent change as zero. Row distance breaks ties. Each finding can match once per analysis.
-Its commit pair, metrics and status follow the latest result. Its discovery date, ID and issue link stay
-with it. Side-by-side measurements for an earlier commit pair are archived with that pair.
+Its commit pair, metrics and status follow the latest result, except that a finding with an issue
+(opened or muted) stays a regression. Its discovery date, ID and issue link stay with it. A
+side-by-side measurement is dropped once the finding's commit pair changes.
 A full result for each requested series and metric is required before findings are revised.
 Superseded findings are omitted from the dashboard and from new reports and alerts.
 
