@@ -78,7 +78,10 @@ if [[ -z "${BENCH_REGRESSION:-}" ]]; then
     venv="target/py-venv-pyarrow-$PYARROW_VERSION-numpy-$NUMPY_VERSION"
     if [[ ! -x "$venv/bin/python" ]]; then
       rm -rf "$venv.tmp"
-      python3 -m venv "$venv.tmp"
+      # PyArrow and NumPy ship wheels for Python up to 3.14; where python3 is newer, the venv uses
+      # python3.14, which a distribution packages beside it (Fedora 45).
+      py=python3; python3 -c 'import sys; sys.exit(sys.version_info >= (3, 15))' || py=python3.14
+      "$py" -m venv "$venv.tmp"
       "$venv.tmp/bin/pip" -q install "pyarrow==$PYARROW_VERSION" "numpy==$NUMPY_VERSION"
       mv "$venv.tmp" "$venv"
     fi

@@ -23,7 +23,10 @@ DUCKDB_VERSION=1.5.6
 VENV="target/py-venv-pyarrow-$PYARROW_VERSION-duckdb-$DUCKDB_VERSION"
 if [[ ! -x "$VENV/bin/python" ]]; then
   rm -rf "$VENV.tmp"
-  python3 -m venv "$VENV.tmp"
+  # PyArrow and DuckDB ship wheels for Python up to 3.14; where python3 is newer, the venv uses
+  # python3.14, which a distribution packages beside it (Fedora 45).
+  py=python3; python3 -c 'import sys; sys.exit(sys.version_info >= (3, 15))' || py=python3.14
+  "$py" -m venv "$VENV.tmp"
   "$VENV.tmp/bin/pip" -q install "pyarrow==$PYARROW_VERSION" "duckdb==$DUCKDB_VERSION"
   mv "$VENV.tmp" "$VENV"
 fi

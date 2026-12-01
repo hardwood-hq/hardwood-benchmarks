@@ -256,8 +256,14 @@ WATCH=$!
 trap 'kill $WATCH 2>/dev/null; restore' EXIT
 disturbed() { [ -s "$RUN/disturbed" ]; }
 
+# Otava 0.8.0 runs on Python 3.10 to 3.14; where python3 is newer, its venv uses python3.14,
+# which a distribution packages beside it (Fedora 45: python3.14).
+OTAVA_PY=python3
+python3 -c 'import sys; sys.exit(sys.version_info >= (3, 15))' || OTAVA_PY=python3.14
 if [ ! -x "$HOME_DIR/venv/bin/otava" ]; then
-  python3 -m venv "$HOME_DIR/venv" >> "$LOG" 2>&1 && "$HOME_DIR/venv/bin/pip" -q install apache-otava==0.8.0 >> "$LOG" 2>&1 \
+  command -v "$OTAVA_PY" > /dev/null || skip "Otava needs Python 3.14 or older: install $OTAVA_PY"
+  "$OTAVA_PY" -m venv --clear "$HOME_DIR/venv" >> "$LOG" 2>&1 \
+    && "$HOME_DIR/venv/bin/pip" -q install apache-otava==0.8.0 >> "$LOG" 2>&1 \
     || skip "Otava could not be installed"
 fi
 export OTAVA="$HOME_DIR/venv/bin/otava"
