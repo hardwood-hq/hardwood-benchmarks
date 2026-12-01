@@ -331,7 +331,8 @@ backfilled again. A night's own run of a commit already recorded adds
 its row, since measuring the same commit night after night is how calibration reads the noise.
 
 **The report and the page.** A machine's `reports/<date>.md` lists what the night measured, each
-contender's metrics against the median of its series' last nights and its caller share (caller
+contender's metrics against the median of its series' last five nights (each night's latest run;
+backfills do not count) and its caller share (caller
 time against wall time, marked from 0.8, where wall time misses decode changes), what did not
 run, and the change points found that night. `index.html` reads `machines.json` and each machine's `history.json`, and charts every
 series of a machine epoch, picked by machine and epoch: per contender its wall time, CPU, allocation, heap-after-collection

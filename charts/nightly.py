@@ -355,13 +355,27 @@ def number(value, unit):
     return "{:,.3g} ms".format(value) if value < 100 else "{:,.0f} ms".format(value)
 
 
-def against_last(rows, row, metric):
-    """`row`'s metric against the median of the series' last LAST_NIGHTS settled rows before it."""
-    earlier = [float(r[metric]) for r in rows if r is not row and r[metric] and instant(r["time"]) <= instant(row["time"])
-               and r["run"] != row["run"]][-LAST_NIGHTS:]
-    if not earlier or not row[metric]:
+def against_last(prior_rows, row, metric):
+    """Compare with up to five prior nights with a settled value for this metric."""
+    if not row[metric]:
         return ""
-    return "{:+.1f} %".format((float(row[metric]) / statistics.median(earlier) - 1) * 100)
+
+    # Runs arrive oldest first. A rerun replaces that night's earlier measurement.
+    value_by_night = {}
+    for prior in prior_rows:
+        if prior[metric]:
+            night = prior["run"][:10]
+            value_by_night[night] = float(prior[metric])
+
+    if not value_by_night:
+        return ""
+    recent_values = list(value_by_night.values())[-LAST_NIGHTS:]
+    baseline = statistics.median(recent_values)
+    if baseline == 0:
+        return ""
+
+    percent_change = (float(row[metric]) / baseline - 1) * 100
+    return "{:+.1f} %".format(percent_change)
 
 
 def caller_share(row):
@@ -396,6 +410,10 @@ def report(args):
                       "still shows.".format(LAST_NIGHTS, CALLER_BOUND), "",
                   "| Benchmark | Contender | Wall | | CPU | | Allocated | | Heap after GC | | Caller share | |",
                   "|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|"]
+        nights = rows_of(os.path.join(args.results, "nights.csv"))
+        prior_runs = [n["run"] for n in nights if n["date"] < summary["run"][:10]]
+        # A run reads "+0100", which datetime.fromisoformat only takes from Python 3.11 on.
+        prior_runs.sort(key=lambda run: datetime.datetime.strptime(run, "%Y-%m-%dT%H:%M:%S%z"))
         for c in summary["contenders"]:
             base = os.path.join(args.results, c["file"][:-len(".csv")])
             path = base + (".unsettled.csv" if c["verdict"] else ".csv")
@@ -404,13 +422,12 @@ def report(args):
             if row is None:
                 continue
             settled = rows_of(base + ".csv")
-            if c["verdict"]:
-                settled = settled + [row]
-                settled.sort(key=lambda r: instant(r["time"]))
+            by_run = {r["run"]: r for r in settled}
+            prior_rows = [by_run[run] for run in prior_runs if run in by_run]
             cells = []
             for metric in ("wall_ms", "cpu_ms", "alloc_bytes", "live_bytes"):
                 value = float(row[metric]) if row[metric] else None
-                cells += [number(value, UNITS[metric]), against_last(settled, row, metric)]
+                cells += [number(value, UNITS[metric]), against_last(prior_rows, row, metric)]
             cells.append(caller_share(row))
             lines.append("| {} | {} | {} | {} |".format(c["benchmark"].replace("Benchmark", ""), c["contender"],
                                                         " | ".join(cells), c["verdict"]))
