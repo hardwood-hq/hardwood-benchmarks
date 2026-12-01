@@ -222,13 +222,14 @@ changed: it runs once per metric, with a minimum change of its own for each (`MA
 since CPU time carries the JIT's and moves more night to night than wall time, and allocation
 hardly moves at all. Otava fits each series' whole history each time, so it returns every
 change point, old ones included, and one may shift by a row or two as rows arrive.
-`changes.json` keeps every change point found, keyed by series and commit (see Matching below). Each has a status, set once:
+`changes.json` keeps each finding under a stable ID and updates its status after analysis:
 
 | Status | Meaning |
 |---|---|
 | `regression` | worse, at a commit a night measured as its own (`nights.csv`); an issue is opened |
 | `history` | worse, at a commit only a backfill measured; alerts no one |
 | `improvement` | better |
+| `superseded` | Otava no longer finds this step in the series. Its record remains available in `changes.json`. |
 | `unstable` | the contender's rows have not settled for the last `UNSTABLE_NIGHTS` nights in a row; an issue is opened |
 
 Where wall time moved, its direction decides between regression and improvement: a CPU or
@@ -264,8 +265,15 @@ it. So does a night whose push fails three times, as the next night starts from 
 
 **Matching.** Otava fits each series' whole history each night, and backfilled rows land
 between existing ones, so a change point it finds again may sit a few rows from where it was
-first found. A change point is the one already in `changes.json` when it lies within the known
-one's commit range, widened by `SHIFT_ROWS` on either side.
+first found. Within a series and direction, the same commit pair keeps its ID even if a
+different metric crosses its threshold. A shifted step must share a metric that moved in
+the same direction. Active findings can move within the previous commit range widened by
+`SHIFT_ROWS`. A superseded finding can return inside its last recorded range. If a step splits, prefer the candidate with the closest percentage changes
+across the metrics, counting an absent change as zero. Row distance breaks ties. Each finding can match once per analysis.
+Its commit pair, metrics and status follow the latest result. Its discovery date, ID and issue link stay
+with it. Side-by-side measurements for an earlier commit pair are archived with that pair.
+A full result for each requested series and metric is required before findings are revised.
+Superseded findings are omitted from the dashboard and from new reports and alerts.
 
 ## The nightly job
 
