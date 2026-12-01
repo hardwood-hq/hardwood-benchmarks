@@ -128,7 +128,8 @@ records, the settled and bimodal verdicts, the gates, and the nightly job, whose
 The machine should be dedicated to the job while it runs, from 03:00 for about three hours: any JVM outside
 the job voids the night.
 
-1. Install a JDK 25 that a login shell finds, Python 3.10 or later, git and Maven's
+1. Install a JDK 25 that a login shell finds, Python 3.10 or later (and, where that is 3.15 or
+   later, a Python 3.14 as `python3.14` for Otava and the S3 benchmark's PyArrow), git and Maven's
    prerequisites. The S3 scripts download s3proxy themselves.
 2. Name the machine: lower-case letters, digits and dashes, in
    `/etc/hardwood-benchmarks/machine`. The name is the machine's directory in
