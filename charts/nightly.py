@@ -12,7 +12,7 @@ only the page, which `index` writes.
       the summary's machine epoch, and writes the side-by-side runs the new regressions get to
       --plan: per script, the commit before the change and the commit after it. Without, the
       analysis after a batch of backfills: every machine epoch, no night recorded, nothing
-      planned. Either adds the change points it finds to changes.json as found on DATE.
+      planned. Both reconcile the findings in changes.json with the series they analysed.
   nightly.py releases CLONE
       Prints the versions of the releases the history page marks from FIRST_RELEASE on, oldest
       first: what the series of a new contender or machine epoch is backfilled with.
@@ -42,10 +42,9 @@ only the page, which `index` writes.
       it when it is open; --ok closes it.
 
 A change point is one series' change at one commit, as Otava finds it: it alone decides what
-changed. changes.json keeps every one, so that a change point Otava finds again, or finds a
-row or two away as rows arrive, is not handled twice. A regression whose commit after a night
-measured as its own is a regression, however many rows Otava needed to see it; one at a
-commit only a backfill measured is kept as history.
+changed. changes.json updates matched findings in place and marks withdrawn ones superseded.
+A regression at a commit measured by a nightly run can alert however late Otava finds it.
+A regression at a commit measured only by backfill is kept as history.
 """
 import argparse
 import csv
@@ -179,30 +178,37 @@ def unstable(args, machine, latest_run, night_runs, changes, found):
 
 
 def otava(results, tests):
-    """Otava's change points of `tests`, {test: [change point]}, one per commit with the changes
-    of every metric there. Otava takes one minimum magnitude per run, so it runs per metric."""
+    """Collect metric changes by test and commit. Each metric has its own Otava threshold."""
     found = {}
     names = list(tests)
     for metric, magnitude in MAGNITUDES.items():
         for i in range(0, len(names), 50):
+            # Reconcile the whole stored history, including points older than Otava's default year.
+            batch = names[i:i + 50]
             done = subprocess.run([os.environ.get("OTAVA", "otava"), "analyze", "--config-file", "otava.yaml",
-                                   "--output", "json", "--metrics", metric, "--magnitude", str(magnitude)]
-                                  + names[i:i + 50], cwd=results, capture_output=True, text=True)
+                                   "--output", "json", "--metrics", metric, "--magnitude", str(magnitude),
+                                   "--since", "1970-01-01T00:00:00Z"]
+                                  + batch, cwd=results, capture_output=True, text=True)
             if done.returncode != 0:
                 raise SystemExit("nightly: otava failed:\n" + done.stderr[-2000:])
+            missing = set(batch)
             # One JSON object per test, a line each.
             for line in done.stdout.splitlines():
                 if not line.strip().startswith("{"):
                     continue
                 for test, points in json.loads(line).items():
-                    at = found.setdefault(test, {})
+                    if test not in missing:
+                        raise SystemExit("nightly: unexpected or repeated Otava result for {}: {}".format(metric, test))
+                    if not isinstance(points, list):
+                        raise SystemExit("nightly: invalid Otava result for {}: {}".format(metric, test))
+                    missing.remove(test)
+                    by_commit = found.setdefault(test, {})
                     for point in points:
                         commit = point["attributes"]["commit"]
-                        if commit in at:
-                            at[commit]["changes"] += point["changes"]
-                        else:
-                            at[commit] = point
-    return {test: list(at.values()) for test, at in found.items()}
+                        by_commit.setdefault(commit, []).extend(point["changes"])
+            if missing:
+                raise SystemExit("nightly: missing Otava results for {}: {}".format(metric, ", ".join(sorted(missing))))
+    return found
 
 
 def analyze(args):
@@ -228,37 +234,31 @@ def analyze(args):
     plan = {}
     for test, points in otava(args.results, tests).items():
         rows = rows_of(os.path.join(args.results, tests[test]))
-        commits = [r["commit"] for r in rows]
-        for point in points:
-            after = point["attributes"]["commit"]
-            if after not in commits:
-                continue
-            index = commits.index(after)
+        # A commit measured on several nights starts at its first row in the series.
+        positions = {}
+        for i, row in enumerate(rows):
+            positions.setdefault(row["commit"], i)
+        current = []
+        for after, metric_changes in points.items():
+            if after not in positions:
+                raise SystemExit("nightly: unknown commit {} in Otava results for {}".format(after, test))
+            index = positions[after]
             if index == 0:
                 continue
             # Otava rounds its forward_change_percent to a whole number; the means are exact.
             metrics = {c["metric"]: {"percent": round((float(c["mean_after"]) / float(c["mean_before"]) - 1) * 100, 2),
                                      "before": float(c["mean_before"]), "after": float(c["mean_after"]),
-                                     "pvalue": float(c["pvalue"])} for c in point["changes"]}
+                                     "pvalue": float(c["pvalue"])} for c in metric_changes}
             kind = kind_of(metrics)
-            known = handled(changes, tests[test], commits, index, kind)
-            if known is not None:
-                continue
-            meta = series_meta(args.results, tests[test])
-            change = dict(meta, file=tests[test], test=test, kind=kind, commit=after, version=rows[index]["version"],
-                          before_commit=rows[index - 1]["commit"], before_version=rows[index - 1]["version"],
-                          found=found, metrics=metrics)
-            if kind == "improvement":
-                change["status"] = "improvement"
-            elif after in night_commits:
-                change["status"] = "regression"
-            else:
-                change["status"] = "history"
-            change["id"] = "{}@{}@{}".format(test, kind, after[:9])
-            changes.append(change)
+            status = kind if kind == "improvement" or after in night_commits else "history"
+            current.append(dict(kind=kind, status=status, commit=after, version=rows[index]["version"],
+                                before_commit=rows[index - 1]["commit"], before_version=rows[index - 1]["version"],
+                                metrics=metrics))
+        reconcile(args.results, changes, test, tests[test], positions, current, found)
     # Unstable is judged up to the latest night, which a batch of backfills does not move.
     if nights:
         unstable(args, machine, nights[-1]["run"], {n["run"] for n in nights}, changes, found)
+    ensure_unique_ids(changes)
     for change in changes if summary else []:
         # Any regression not alerted yet without one: also those an analysis after backfills found.
         if change["status"] == "regression" and "issue" not in change and "side_by_side" not in change:
@@ -281,19 +281,89 @@ def kind_of(metrics):
     return "regression" if any(m["percent"] > 0 for m in metrics.values()) else "improvement"
 
 
-def handled(changes, file, commits, index, kind):
-    """The change point of changes.json that this one is: the same series and kind, at a commit
-    from SHIFT_ROWS rows before the known one's commit before to SHIFT_ROWS rows after its commit
-    after. Rows a backfill inserts land inside that range, so a change point Otava finds again
-    between them is still the same one."""
-    for change in changes:
-        if change["file"] != file or change["kind"] != kind or change["commit"] not in commits:
-            continue
-        after = commits.index(change["commit"])
-        before = commits.index(change["before_commit"]) if change.get("before_commit") in commits else after - 1
-        if before + 1 - SHIFT_ROWS <= index <= after + SHIFT_ROWS:
-            return change
+def commit_pair(change):
+    return change.get("before_commit"), change["commit"]
+
+
+def match_rank(old, estimate, positions):
+    """Lower ranks win. Each pair must describe a compatible change in the same series."""
+    if old["kind"] != estimate["kind"] or old["commit"] not in positions:
+        return None
+
+    withdrawn = old["status"] == "superseded"
+    if commit_pair(old) == commit_pair(estimate):
+        # Another measurement can change which metrics cross their thresholds.
+        return 0, withdrawn
+
+    index = positions[estimate["commit"]]
+    after = positions[old["commit"]]
+    before = positions.get(old.get("before_commit"), after - 1)
+    inside = before < index <= after
+    margin = 0 if withdrawn else SHIFT_ROWS
+    if index != after and not (before - margin < index <= after + margin):
+        return None
+
+    # Prefer the step that explains the original changes in the metrics. A metric
+    # missing from either estimate contributes zero percent on that side.
+    distance = 0
+    same_direction = False
+    for metric in sorted(old["metrics"].keys() | estimate["metrics"].keys()):
+        previous = old["metrics"].get(metric, {}).get("percent", 0)
+        current = estimate["metrics"].get(metric, {}).get("percent", 0)
+        if previous * current > 0:
+            same_direction = True
+        distance += abs(previous - current)
+    if same_direction:
+        # For revised ranges, prefer the same ending commit, then active findings.
+        return (1 if index == after else 2), withdrawn, not inside, distance, abs(index - after)
     return None
+
+
+def ensure_unique_ids(changes):
+    """Keep the first use of each ID. Old archives can reuse one for different findings."""
+    reserved = {c["id"] for c in changes}
+    seen = set()
+    for change in changes:
+        base = change["id"]
+        if base in seen:
+            suffix = 2
+            while "{}@{}".format(base, suffix) in reserved:
+                suffix += 1
+            change["id"] = "{}@{}".format(base, suffix)
+            reserved.add(change["id"])
+        seen.add(change["id"])
+
+
+def reconcile(results, changes, test, file, positions, current, found):
+    """Match each new estimate to at most one stored finding in the same series."""
+    # Use list positions here because two legacy findings may share an ID.
+    remaining_old = {}
+    for index, change in enumerate(changes):
+        if change["file"] == file and change["kind"] != "unstable":
+            remaining_old[index] = change
+    remaining_new = dict(enumerate(current))
+    candidates = []
+    for new_index, estimate in remaining_new.items():
+        for old_index, old in remaining_old.items():
+            rank = match_rank(old, estimate, positions)
+            if rank is not None:
+                candidates.append((rank, new_index, old_index))
+
+    for _, new_index, old_index in sorted(candidates):
+        if new_index not in remaining_new or old_index not in remaining_old:
+            continue
+        estimate = remaining_new.pop(new_index)
+        old = remaining_old.pop(old_index)
+        if "side_by_side" in old and commit_pair(old) != commit_pair(estimate):
+            evidence = dict(old.pop("side_by_side"), before_commit=old["before_commit"], commit=old["commit"])
+            old.setdefault("previous_side_by_side", []).append(evidence)
+        old.update(estimate)
+
+    for old in remaining_old.values():
+        old["status"] = "superseded"
+    for estimate in remaining_new.values():
+        identity = "{}@{}@{}".format(test, estimate["kind"], estimate["commit"][:9])
+        changes.append(dict(series_meta(results, file), **estimate, file=file, test=test, found=found, id=identity))
 
 
 def fork_values(run_dirs, benchmark, contender, field):
@@ -318,12 +388,14 @@ def fork_values(run_dirs, benchmark, contender, field):
 
 def side_by_side(args):
     changes = load(os.path.join(args.results, "changes.json"), [])
-    by_id = {c["id"]: c for c in changes}
+    by_id = {c["id"]: c for c in changes if c["status"] == "regression"}
     for item in load(args.plan, [])[args.item:args.item + 1]:
         before = sorted(glob.glob(os.path.join(args.out, args.before_version, "run-*")))
         after = sorted(glob.glob(os.path.join(args.out, args.after_version, "run-*")))
         for cid in item["changes"]:
-            change = by_id[cid]
+            change = by_id.get(cid)
+            if not change or commit_pair(change) != (item["before"], item["after"]):
+                continue
             measured = {}
             for metric, found in change["metrics"].items():
                 if found["percent"] <= 0:
@@ -387,6 +459,10 @@ def caller_share(row):
     return "**{:.2f}**".format(share) if share >= CALLER_BOUND else "{:.2f}".format(share)
 
 
+def active_changes(results):
+    return [c for c in load(os.path.join(results, "changes.json"), []) if c["status"] != "superseded"]
+
+
 def report(args):
     lines = ["# Nightly {}".format(args.date), ""]
     if args.status:
@@ -436,7 +512,7 @@ def report(args):
                 not_run = [l.rstrip() for l in f if l.strip()]
             if not_run:
                 lines += ["", "Not run:", ""] + ["- " + l.strip() for l in not_run]
-    changes = load(os.path.join(args.results, "changes.json"), [])
+    changes = active_changes(args.results)
     order = {"regression": 0, "unstable": 1, "history": 2, "improvement": 3}
     shown = sorted((c for c in changes if c["found"] == args.date), key=lambda c: order[c["status"]])
     lines += ["", "## Change points", "",
@@ -598,7 +674,7 @@ def page(args):
     held = {s["machine"] for s in series}
     machine_epochs = {os.path.basename(p)[:-5]: load(p, {}) for p in glob.glob(os.path.join(args.results, "machine-epochs", "*.json"))
                       if os.path.basename(p)[:-5] in held}
-    changes = load(os.path.join(args.results, "changes.json"), [])
+    changes = active_changes(args.results)
     save(os.path.join(args.results, "history.json"),
          {"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
           "series": series, "machine_epochs": machine_epochs, "changes": changes,

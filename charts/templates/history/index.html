@@ -527,18 +527,14 @@ function lastNight(panel, nights, changes) {
     fact(facts, "Version", link).className = "version";
     fact(facts, "Run time", night.minutes ? `${night.minutes} min` : "–");
     const lines = [];
-    const counts = new Map();
     for (const [status, one, many] of CHANGE_WORDS) {
-      if (night.changes[status]) counts.set(one, {many, status, n: (counts.has(one) ? counts.get(one).n : 0) + night.changes[status]});
-    }
-    for (const [one, {many, status, n}] of counts) {
+      const points = changes.filter(c => c.found === night.date && c.status === status);
+      const n = points.length;
+      if (!n) continue;
       const line = div(status === "regression" || status === "unstable" ? "bad" : "");
       const text = div("", `${n} ${n > 1 ? many : one} found`);
       const numbers = div("jumps");
       line.append(text, numbers);
-      const points = (night.points || []).filter(f => f.status === status);
-      const found = points.map(f => changes.find(c => c.found === night.date && c.status === f.status
-        && c.machine === f.machine && c.benchmark === f.benchmark && c.contender === f.contender));
       // Numbered, the name on hover: a contender's full name would not fit the panel.
       const jumps = points.map((f, i) => {
         const a = document.createElement("a");
@@ -555,12 +551,11 @@ function lastNight(panel, nights, changes) {
       // found it: once the series have loaded, each gets its metrics and commit date, the line its dates.
       shown.rendered.then(() => {
         const dates = new Set();
-        found.forEach((c, i) => {
-          if (!c) return;
+        points.forEach((c, i) => {
           const when = isNaN(c.t) ? c.commit.slice(0, 9) : day(c.t);
           if (!isNaN(c.t)) dates.add(day(c.t));
           const moved = Object.entries(c.metrics).map(([m, v]) => `${METRIC_LABELS[m] || m} ${v.percent > 0 ? "+" : ""}${v.percent.toFixed(1)} %`);
-          jumps[i].title = `${points[i].benchmark.replace(/Benchmark$/, "")} · ${points[i].contender}: ${moved.join(", ")} at the commit of ${when}; show its charts`;
+          jumps[i].title = `${c.benchmark.replace(/Benchmark$/, "")} · ${c.contender}: ${moved.join(", ")} at the commit of ${when}; show its charts`;
         });
         const sorted = [...dates].sort();
         if (sorted.length) text.append(sorted.length === 1 ? ` at the commit of ${sorted[0]}`
