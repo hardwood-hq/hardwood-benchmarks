@@ -132,7 +132,8 @@ def series_files(results):
         unsettled = rel.endswith(".unsettled.csv")
         key = rel[:-len(".unsettled.csv")] + ".csv" if unsettled else rel
         out.setdefault(key, [None, None])[1 if unsettled else 0] = rel
-    return sorted((s, u) for s, u in out.values())
+    # by the series' path, whichever file it has: a series can hold only unsettled rows
+    return sorted((tuple(pair) for pair in out.values()), key=lambda pair: pair[0] or pair[1])
 
 
 def unsettled_streak(results, settled, unsettled, night_runs):
