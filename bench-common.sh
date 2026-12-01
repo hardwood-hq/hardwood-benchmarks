@@ -217,7 +217,10 @@ bench_apply_regression_preset() {
   # one: each script warms its contenders for as long as they took to settle on an Intel N300
   # at 1.50 GHz. Three forks show a JIT decision that differs between JVMs instead of averaging
   # it away. The `quick` profile (run-regression.sh --profile quick) adds the script's
-  # BENCH_QUICK_PRESET and times its BENCH_QUICK_INCLUDE contenders only.
+  # BENCH_QUICK_PRESET, times its BENCH_QUICK_INCLUDE contenders only, or all of a script
+  # without any, and runs one fork: the same measurement of each contender, without the check
+  # that its forks agree. A contender's series is keyed on the `common` line as written here
+  # (record-results.py), so a quick run compares with the nightly series.
   local common=(--warmup 3 --meas 3 --time 1 --forks 3) own=(${BENCH_REGRESSION_PRESET:-}) preset=() i j prop a overridden
   if [[ "${BENCH_PROFILE:-}" == quick ]]; then
     own+=(${BENCH_QUICK_PRESET:-})
@@ -243,16 +246,16 @@ bench_apply_regression_preset() {
       fi
     done
     # A smoke run (run-regression.sh --smoke) checks that each contender runs, not its time.
-    case "${BENCH_SMOKE:-}:${preset[i]}" in
-      1:--warmup) ARGS+=("-D$prop=0") ;;
-      1:--meas|1:--time|1:--forks) ARGS+=("-D$prop=1") ;;
+    case "${BENCH_SMOKE:-}:${BENCH_PROFILE:-}:${preset[i]}" in
+      1:*:--warmup) ARGS+=("-D$prop=0") ;;
+      1:*:--meas|1:*:--time|1:*:--forks|*:quick:--forks) ARGS+=("-D$prop=1") ;;
       *) ARGS+=("-D$prop=${preset[i+1]}") ;;
     esac
   done
   # The contenders: the script's BENCH_REGRESSION_INCLUDE, or in the quick profile its
   # BENCH_QUICK_INCLUDE, each a path no other contender covers.
   local include="${BENCH_REGRESSION_INCLUDE:-hardwood}"
-  [[ "${BENCH_PROFILE:-}" == quick ]] && include="${BENCH_QUICK_INCLUDE:?run-${0##*/} has no quick contenders}"
+  [[ "${BENCH_PROFILE:-}" == quick ]] && include="${BENCH_QUICK_INCLUDE:-$include}"
   for a in "${ARGS[@]+"${ARGS[@]}"}"; do
     case "$a" in
       -Dperf.include=*|-Dperf.prof=*)

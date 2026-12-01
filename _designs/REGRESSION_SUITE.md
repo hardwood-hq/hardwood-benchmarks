@@ -131,7 +131,10 @@ times Hardwood's contenders only: the suite compares Hardwood with itself.
 
 **Forks.** Each contender runs in several forks, so a JIT decision that differs between JVMs
 shows instead of being averaged away, and the noise band of a comparison comes from the
-forks' means.
+forks' means. The `quick` profile runs one fork: each contender is measured as the preset
+measures it, warmup included, but a JIT decision that differs between JVMs goes unseen. A
+contender's series is keyed on the forks the preset names, not on those a run took, so a quick
+run compares with the nightly series.
 
 **What a fork records.** `RegressionProfiler`, a JMH profiler of the suite's own, appends one
 line per iteration, warmup and measurement, to the run's `bench-metrics-<Benchmark>.jsonl`:
@@ -176,8 +179,10 @@ again, since Hardwood's own tests cover its results. A script whose gate fails i
 under `--regression`, one benchmark at a time over all its rounds, with the versions
 interleaved within each round, so drift on the machine spreads over every version and each
 benchmark's table is in before the next starts. `quick` times the contenders the coverage
-document marks for it, `nightly` all of them, and `smoke` all of them once, without warmup, to
-check what each version runs. It starts the emulated S3 endpoint once for the whole run when
+document marks for it (with `--only`, those of the scripts named, all of a script's where it
+marks none) in one fork and without gates, which the nightly run keeps for the same sources,
+so that it takes minutes; `nightly` times all of them, and `smoke` all of them once, without
+warmup, to check what each version runs. It starts the emulated S3 endpoint once for the whole run when
 `run-s3.sh` is among the scripts, and records the machine and JVM in `manifest.json`.
 
 With one version a run ends in tables, which `charts/version-table.py` writes. With several it also writes `verdict.txt`, comparing

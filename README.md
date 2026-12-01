@@ -103,7 +103,7 @@ JAVA_TOOL_OPTIONS=-Dperf.threads=6 ./run-regression.sh BASE NEW   # a fixed pool
 
 | Profile | Runs | Time for one version on a 1.50 GHz Intel N300 |
 | --- | --- | --- |
-| `quick` (default) | the contenders covering the core read and write paths | about 9 min |
+| `quick` (default) | the contenders covering the core read and write paths, in one fork, without gates | about 5 min |
 | `nightly` | every preset contender | about 39 min |
 | `smoke` | every contender once, without warmup, to check which run on which version | a few minutes |
 
