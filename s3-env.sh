@@ -15,7 +15,7 @@
 # response and cap the bandwidth of request bodies, the direction an upload's bytes travel.
 #
 # S3_LATENCY_MS (default 30) and S3_BANDWIDTH_KBPS (default 81920, i.e. 80 MB/s per connection)
-# set the emulated storage, and S3_ENV_CPU (default: the machine's last core) the core the
+# set the emulated storage, and S3_ENV_CPU (default: the last online core) the core the
 # processes run on. `settings` prints the latency and bandwidth the running endpoint applies on
 # the read port, or on the write port with `settings s3-write`; `cpu` prints the core.
 set -euo pipefail
@@ -34,12 +34,13 @@ LATENCY_MS="${S3_LATENCY_MS:-30}"
 BANDWIDTH_KBPS="${S3_BANDWIDTH_KBPS:-81920}"
 
 # A command prefix rather than a function: a backgrounded function runs in a subshell, and $!
-# would name that subshell instead of the server, which `stop` then could not reach. `nproc
-# --all` rather than `nproc`: run-s3.sh calls this with its own affinity already narrowed.
+# would name that subshell instead of the server, which `stop` then could not reach. The last
+# online core, from sysfs rather than `nproc`: run-s3.sh calls this with its own affinity already
+# narrowed, and a pin that turns SMT off takes the highest-numbered cores offline.
 PIN=()
 CPU=""
 if command -v taskset > /dev/null 2>&1; then
-  CPU="${S3_ENV_CPU:-$(( $(nproc --all) - 1 ))}"
+  CPU="${S3_ENV_CPU:-$(sed 's/.*[,-]//' /sys/devices/system/cpu/online 2>/dev/null || echo $(( $(nproc --all) - 1 )))}"
   PIN=(taskset -c "$CPU")
 fi
 

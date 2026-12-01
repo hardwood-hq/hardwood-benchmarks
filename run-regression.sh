@@ -165,6 +165,8 @@ json.dump({
     "governor": read(cpu + "scaling_governor"),
     "max_freq_khz": read(cpu + "scaling_max_freq"),
     "no_turbo": read("/sys/devices/system/cpu/intel_pstate/no_turbo"),
+    # the turbo switch of the drivers other than intel_pstate (acpi-cpufreq, amd-pstate)
+    "boost": read("/sys/devices/system/cpu/cpufreq/boost"),
     "load": read("/proc/loadavg"),
 }, open(sys.argv[1], "w"), indent=2)
 PY

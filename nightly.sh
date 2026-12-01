@@ -209,14 +209,19 @@ if pgrep -x java > /dev/null; then
   skip "the machine was busy: $(ps -eo args= -q "$(pgrep -d, -x java)" | cut -c1-120 | head -3 | tr '\n' ';')"
 fi
 cpu=/sys/devices/system/cpu/cpu0/cpufreq
-if [ "$(cat $cpu/scaling_max_freq)" != "$(cat $cpu/cpuinfo_max_freq)" ]; then
-  skip "the clock was pinned by someone else ($(cat $cpu/scaling_max_freq) kHz)"
+# An unpinned clock is capped at the CPU's maximum, or with a driver of fixed clock levels
+# (acpi-cpufreq, boost on top of them) at the highest level, with boost on.
+unpinned_max="$(cat $cpu/cpuinfo_max_freq)"
+[ -r $cpu/scaling_available_frequencies ] && unpinned_max="$(tr ' ' '\n' < $cpu/scaling_available_frequencies | sort -n | tail -1)"
+if [ -f /run/profiling-setup.state ] || [ "$(cat $cpu/scaling_max_freq)" != "$unpinned_max" ] \
+    || [ "$(cat /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || echo 1)" = 0 ]; then
+  skip "the clock was pinned by someone else ($(cat $cpu/scaling_max_freq) kHz, boost $(cat /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || echo n/a))"
 fi
 PINNED=""
 if command -v profiling-setup > /dev/null; then
   sudo -n profiling-setup pin >> "$LOG" 2>&1 || skip "the clock could not be pinned"
   PINNED=1
-  log "clock pinned: $(cat $cpu/scaling_max_freq) kHz"
+  log "clock pinned: $(cat $cpu/scaling_max_freq) kHz, boost $(cat /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || echo n/a)"
 else
   log "clock not pinned (no profiling-setup): governor $(cat $cpu/scaling_governor), up to $(cat $cpu/scaling_max_freq) kHz"
 fi
