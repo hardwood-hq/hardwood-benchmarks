@@ -80,7 +80,8 @@ either:
   rounded because the version that writes a generated fixture leaves its name in the file's
   metadata, which changes the size by a few hundred bytes without changing the data.
 - A machine epoch hashes the machine and JVM a run's manifest describes: CPU, core count,
-  microcode, the JDK build, the JVM's heap and collector flags, governor, clock and turbo.
+  microcode, the JDK build, the JVM's heap and collector flags, governor, clock and turbo
+  (Intel's `no_turbo`, or the boost switch of the other drivers).
   The kernel is recorded but not hashed: a distribution ships one every few weeks, and series
   that restarted with each would rarely hold enough rows to analyse. A step a kernel causes
   shows as a change point at a commit where Hardwood did not change, and the side-by-side run,
@@ -88,7 +89,9 @@ either:
 
 A new hash starts a new series and leaves the old one as it is. When the key itself changes,
 recording first hashes every existing machine epoch again and moves its series to the new
-key, merging rows where two old epochs map to one, so a change to the key keeps the rows.
+key, merging rows where two old epochs map to one, so a change to the key keeps the rows. A
+field added to the key is hashed only on the machines that have it, so the epochs of the others
+keep their hash and nothing moves.
 
 A row's time is the measured commit's, not the run's, and a series is kept in that order:
 Otava reads rows in file order, and a version backfilled after newer ones must land before
@@ -301,7 +304,8 @@ anywhere else would mean two jobs share a name, and fails the push. A machine ep
 its hardware and JVM, so a JDK update starts new series within the machine's directory.
 
 **The box to itself.** A night holds a lock (`~/nightly/lock`) and starts only when no JVM runs
-and no one else pinned the clock. With `profiling-setup` installed (cloud-boxes' `bench_host`
+and no one else pinned the clock: `profiling-setup` holds no state, and the clock has its
+unpinned cap with boost on. With `profiling-setup` installed (cloud-boxes' `bench_host`
 role) it pins the clock and restores it at the end, and a pin that fails skips the night;
 without, it measures on the clock as it is and logs the governor and frequency, which the machine
 epoch records, so a pinned and an unpinned run never share a series. While it

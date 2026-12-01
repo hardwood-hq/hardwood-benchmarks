@@ -60,7 +60,15 @@ OTAVA_METRICS = {"wall_ms": -1, "cpu_ms": -1, "alloc_bytes": -1}
 # would rarely hold enough rows for Otava. Each run's manifest still records it, and a step a
 # kernel causes shows as a change point that the confirmation run, on one kernel, refutes.
 MACHINE_KEYS = ["cpu", "cores", "microcode", "java", "jvm_flags", "governor", "max_freq_khz",
-                "no_turbo"]
+                "no_turbo", "boost"]
+# Keys added after machines had recorded: hashed only where the machine has them, so the epochs of
+# the machines without them keep their hash.
+OPTIONAL_KEYS = {"boost"}
+
+
+def machine_of(described):
+    """The part of a manifest (or a machine epoch's file) that the machine epoch hashes."""
+    return {k: described.get(k) for k in MACHINE_KEYS if k not in OPTIONAL_KEYS or described.get(k) is not None}
 
 
 def digest(value):
@@ -177,7 +185,7 @@ def summarise(out, version):
     checkout's scripts and sources."""
     with open(os.path.join(out, "manifest.json")) as f:
         manifest = json.load(f)
-    machine = {k: manifest.get(k) for k in MACHINE_KEYS}
+    machine = machine_of(manifest)
     vdir = os.path.join(out, version)
     runs = sorted(d for d in glob.glob(os.path.join(vdir, "run-*")) if os.path.isdir(d))
     if not runs:
@@ -307,7 +315,7 @@ def rekey(results):
         old = os.path.basename(path)[:-len(".json")]
         with open(path) as f:
             described = json.load(f)
-        machine = {k: described.get(k) for k in MACHINE_KEYS}
+        machine = machine_of(described)
         new = "m" + digest(machine)
         if new == old:
             continue
