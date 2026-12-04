@@ -39,6 +39,7 @@ first with `./mvnw -pl core -am install -Dquick`.
 | `run-dictfilter.sh` | regression-only | A string `IN` predicate over a dictionary-encoded column |
 | `run-binary.sh` | regression-only | `PLAIN` string columns |
 | `run-nullable.sh` | regression-only | Optional fixed-width columns with random nulls |
+| `run-mixed.sh` | regression-only | A top-level column beside a struct's leaf or a list |
 | `run-encodings.sh` | regression-only | `DOUBLE` encodings, read and write time beside size |
 | `run-1brc.sh` | regression-only | 1BRC over Parquet |
 | `run-write.sh` | regression-only | Encode throughput and compressed size |

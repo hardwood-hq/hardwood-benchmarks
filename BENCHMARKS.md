@@ -25,6 +25,7 @@ Related documents:
 | [`run-window.sh`](#time-window--run-windowsh) | regression-only | Row groups before a time window skipped, fully matching ones not filtered row by row |
 | [`run-dictfilter.sh`](#dictionary-filter--run-dictfiltersh) | regression-only | A string `IN` predicate decided once per dictionary entry |
 | [`run-binary.sh`](#plain-binary-scan--run-binarysh) | regression-only | `PLAIN` string bytes from page to batch |
+| [`run-mixed.sh`](#mixed-read--run-mixedsh) | regression-only | A top-level column beside a struct's leaf or a list, by row and by column, filtered and not |
 | [`run-nullable.sh`](#nullable-scan--run-nullablesh) | regression-only | Fixed-width values of pages whose nulls fall at random rows |
 | [`run-encodings.sh`](#floating-point-encodings--run-encodingssh) | regression-only | Read and write time of each `DOUBLE` encoding beside its size |
 | [`run-1brc.sh`](#1brc-over-parquet--run-1brcsh) | regression-only | A scan whose consumer works per row, one thread and one per split |
@@ -189,6 +190,26 @@ in one row of ten, of 8 to 24 letters. `hardwoodColumnViews` reads every value t
 column readers' byte views, `hardwoodRowStrings` every value as a `String` through the row
 reader. The gate checks that every page of both columns is `PLAIN` and that both contenders
 agree with parquet-java. Needs hardwood-core 1.1.0.Beta2 or later.
+
+## Mixed read — `run-mixed.sh`
+
+Reads `id` together with one more column of a generated file of 2M rows, uncompressed,
+every column `PLAIN`: `id`, a required uniform random `INT64`; `address`, an optional struct
+whose optional `INT32` `city` is null in about 2 % of rows; `tags`, a required list of one to
+eight `INT32`. Each read runs through the row reader (`hardwoodRow…`) and through one
+`ColumnReaders` over both columns (`hardwoodColumn…`), summing `id` and the second column's
+present values:
+
+| Contenders | Columns |
+| --- | --- |
+| `…Id` | `id` alone, the baseline for the reads below |
+| `…IdCity`, `…IdCityFiltered` | `id`, `address.city` |
+| `…IdTags`, `…IdTagsFiltered` | `id`, `tags` |
+
+The filtered reads keep `id > 0`, about half the rows. The contenders share one context for
+the trial rather than open one per operation, since the shortest read takes about 1 ms. The
+gate checks that every column is `PLAIN` without a dictionary and that every contender
+agrees with parquet-java.
 
 ## Nullable scan — `run-nullable.sh`
 
