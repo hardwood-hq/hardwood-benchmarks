@@ -64,6 +64,7 @@ import dev.hardwood.schema.ColumnProjection;
 /// |---|---|
 /// | `hardwoodRowId`, `hardwoodColumnId` | `id` alone |
 /// | `hardwoodRowIdCity`, `hardwoodColumnIdCity`, and `…Filtered` | `id`, `address.city` |
+/// | `hardwoodRowIdCode` | `id`, `code`: `address.city`'s values as a top-level column |
 /// | `hardwoodRowIdTags`, `hardwoodColumnIdTags`, and `…Filtered` | `id`, `tags` |
 ///
 /// Times a column without repetition read beside a struct's leaf or beside a list: the reads
@@ -91,10 +92,11 @@ public class MixedReadBenchmark {
     private static final ColumnProjection ID = ColumnProjection.columns("id");
     private static final ColumnProjection ID_CITY = ColumnProjection.columns("id", "address.city");
     private static final ColumnProjection ID_TAGS = ColumnProjection.columns("id", "tags");
+    private static final ColumnProjection ID_CODE = ColumnProjection.columns("id", "code");
 
     private static final String[] CONTENDERS = {
-            "hardwoodRowId", "hardwoodRowIdCity", "hardwoodRowIdCityFiltered", "hardwoodRowIdTags",
-            "hardwoodRowIdTagsFiltered", "hardwoodColumnId", "hardwoodColumnIdCity",
+            "hardwoodRowId", "hardwoodRowIdCity", "hardwoodRowIdCityFiltered", "hardwoodRowIdCode",
+            "hardwoodRowIdTags", "hardwoodRowIdTagsFiltered", "hardwoodColumnId", "hardwoodColumnIdCity",
             "hardwoodColumnIdCityFiltered", "hardwoodColumnIdTags", "hardwoodColumnIdTagsFiltered" };
 
     private Path file;
@@ -127,6 +129,11 @@ public class MixedReadBenchmark {
     @Benchmark
     public Result hardwoodRowIdCityFiltered() throws IOException {
         return rowsIdCity(file, idPositive(), context);
+    }
+
+    @Benchmark
+    public Result hardwoodRowIdCode() throws IOException {
+        return rowsIdCode(file, context);
     }
 
     @Benchmark
@@ -198,6 +205,22 @@ public class MixedReadBenchmark {
             }
         }
         return new Result(id, city);
+    }
+
+    private static Result rowsIdCode(Path file, HardwoodContext context) throws IOException {
+        long id = 0;
+        long code = 0;
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file), context);
+             RowReader rows = rowReader(reader, ID_CODE, null)) {
+            while (rows.hasNext()) {
+                rows.next();
+                id += rows.getLong(0);
+                if (!rows.isNull(1)) {
+                    code += rows.getInt(1);
+                }
+            }
+        }
+        return new Result(id, code);
     }
 
     private static Result rowsIdTags(Path file, FilterPredicate filter, HardwoodContext context) throws IOException {
@@ -295,7 +318,8 @@ public class MixedReadBenchmark {
             }
         }
 
-        // Sums over every row, then over the rows with id > 0: id, city, tags.
+        // Sums over every row, then over the rows with id > 0: id, city, tags. `code` holds city's
+        // values, so its contender is checked against city's sum.
         long[] all = new long[3];
         long[] kept = new long[3];
         try (ParquetReader<GenericRecord> reader = AvroParquetReader.<GenericRecord>builder(input)
@@ -322,6 +346,7 @@ public class MixedReadBenchmark {
             check("hardwoodRowId", rowsId(file, context), new Result(all[0], 0));
             check("hardwoodRowIdCity", rowsIdCity(file, null, context), new Result(all[0], all[1]));
             check("hardwoodRowIdCityFiltered", rowsIdCity(file, filter, context), new Result(kept[0], kept[1]));
+            check("hardwoodRowIdCode", rowsIdCode(file, context), new Result(all[0], all[1]));
             check("hardwoodRowIdTags", rowsIdTags(file, null, context), new Result(all[0], all[2]));
             check("hardwoodRowIdTagsFiltered", rowsIdTags(file, filter, context), new Result(kept[0], kept[2]));
             check("hardwoodColumnId", columns(file, ID, null, context), new Result(all[0], 0));

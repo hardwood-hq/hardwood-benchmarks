@@ -196,7 +196,8 @@ agree with parquet-java. Needs hardwood-core 1.1.0.Beta2 or later.
 Reads `id` together with one more column of a generated file of 2M rows, uncompressed,
 every column `PLAIN`: `id`, a required uniform random `INT64`; `address`, an optional struct
 whose optional `INT32` `city` is null in about 2 % of rows; `tags`, a required list of one to
-eight `INT32`. Each read runs through the row reader (`hardwoodRow…`) and through one
+eight `INT32`; `code`, an optional `INT32` holding each row's `address.city` as a top-level
+column. Each read runs through the row reader (`hardwoodRow…`) and through one
 `ColumnReaders` over both columns (`hardwoodColumn…`), summing `id` and the second column's
 present values:
 
@@ -205,8 +206,11 @@ present values:
 | `…Id` | `id` alone, the baseline for the reads below |
 | `…IdCity`, `…IdCityFiltered` | `id`, `address.city` |
 | `…IdTags`, `…IdTagsFiltered` | `id`, `tags` |
+| `hardwoodRowIdCode` | `id`, `code`: the reference for `hardwoodRowIdCity`, the same values read as a top-level column |
 
-The filtered reads keep `id > 0`, about half the rows. The contenders share one context for
+The filtered reads keep `id > 0`, about half the rows. The regression preset times the
+eight two-column reads; `…Id` and `hardwoodRowIdCode` are references for comparisons within
+one version and run outside it. The contenders share one context for
 the trial rather than open one per operation, since the shortest read takes about 1 ms. The
 gate checks that every column is `PLAIN` without a dictionary and that every contender
 agrees with parquet-java.

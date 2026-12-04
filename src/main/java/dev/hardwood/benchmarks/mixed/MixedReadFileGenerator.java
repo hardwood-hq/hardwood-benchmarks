@@ -32,7 +32,9 @@ import org.apache.parquet.hadoop.metadata.CompressionCodecName;
 /// - `address`, an optional struct of `city` (optional `INT32`, below 10,000) and `zip`
 ///   (required `INT32`), null in about one row in a hundred, and `city` null in about one of
 ///   a hundred of the others, so `address.city` carries definition levels;
-/// - `tags`, a required list of one to eight required `INT32` below 1,000.
+/// - `tags`, a required list of one to eight required `INT32` below 1,000;
+/// - `code`, an optional `INT32` holding the row's `address.city`: null where `address` or
+///   `city` is, so a top-level column carries the same values as the struct's leaf.
 ///
 /// Written by parquet-java with `V1` pages, uncompressed and without a dictionary, so every
 /// column is `PLAIN` and a read's time is the reader's rather than decompression or decoding.
@@ -43,7 +45,7 @@ public final class MixedReadFileGenerator {
 
     /// The file of `rows` rows.
     static Path file(long rows) {
-        return Path.of("target/mixed_read_" + rows + ".parquet");
+        return Path.of("target/mixed_read_" + rows + "_with_code.parquet");
     }
 
     /// Writes the file if it is not already present. Cached across runs, keyed on the path.
@@ -63,6 +65,7 @@ public final class MixedReadFileGenerator {
                 .requiredLong("id")
                 .name("address").type().unionOf().nullType().and().type(address).endUnion().nullDefault()
                 .name("tags").type(Schema.createArray(Schema.create(Schema.Type.INT))).noDefault()
+                .optionalInt("code")
                 .endRecord();
 
         Configuration conf = new Configuration();
@@ -83,9 +86,11 @@ public final class MixedReadFileGenerator {
             for (long i = 0; i < rows; i++) {
                 GenericRecord record = new GenericData.Record(schema);
                 record.put("id", rng.nextLong());
+                Integer city = null;
                 if (rng.nextInt(100) != 0) {
                     GenericRecord addressRecord = new GenericData.Record(address);
-                    addressRecord.put("city", rng.nextInt(100) != 0 ? rng.nextInt(10_000) : null);
+                    city = rng.nextInt(100) != 0 ? rng.nextInt(10_000) : null;
+                    addressRecord.put("city", city);
                     addressRecord.put("zip", rng.nextInt(100_000));
                     record.put("address", addressRecord);
                 }
@@ -95,6 +100,7 @@ public final class MixedReadFileGenerator {
                     tags.add(rng.nextInt(1_000));
                 }
                 record.put("tags", tags);
+                record.put("code", city);
                 writer.write(record);
             }
         }
