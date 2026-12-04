@@ -124,6 +124,20 @@ It writes to `target/regression/`:
 records, the settled and bimodal verdicts, the gates, and the nightly job, whose results the
 [history page](https://hardwood.dev/hardwood-benchmark-results/) charts.
 
+### Running the whole suite once
+
+`./run-regression.sh --profile nightly <version>` runs every regression contender, as a night
+does, and writes the same `target/regression/` set; it records nothing in the results.
+
+- It needs, beyond the JDK, Python 3.10 or later (and, where that is 3.15 or later, a Python
+  3.14 as `python3.14` for the S3 benchmark's PyArrow), `curl`, and Linux or macOS on x86-64
+  or ARM64 for the S3 endpoint's downloads.
+- The first run downloads and generates its data, about 10 GB under `target/`, before it
+  measures; the Overture file alone is about 1.5 GB.
+- Measure on an otherwise idle machine, plugged in, with the CPU governor at `performance`:
+  another process taking cores or a clock that drops under load moves the numbers more than
+  most regressions do.
+
 ### Running the nightly job on a new machine
 
 The machine should be dedicated to the job while it runs, from 03:00 for about three hours: any JVM outside
@@ -139,9 +153,9 @@ the job voids the night.
 3. Optionally install `profiling-setup` (cloud-boxes' `bench_host` role) and let the job's user
    run it with `sudo -n`, to pin the clock. Without it, the job measures on the clock as it is;
    set the governor to `performance`, and turn boost off where the CPU allows.
-4. Put the job's two fine-grained GitHub tokens under `~/nightly`, mode 600: `token-results`,
-   Contents read and write on hardwood-benchmark-results only, and `token-issues`, Issues read
-   and write on hardwood only.
+4. Put the job's GitHub tokens under `~/nightly`, mode 600: `token-results`, a fine-grained
+   token with Contents read and write on hardwood-benchmark-results only, and, on a machine
+   that alerts, `token-issues`, Issues read and write on hardwood only.
 5. Run it once by hand without pushing or alerting, about an hour:
    `./nightly.sh --no-push --no-alert`, then read `~/nightly/runs/<date>-<time>/nightly.log`.
 6. Start it from a timer at 03:00, as a oneshot service with a login shell (cloud-boxes'
@@ -151,6 +165,24 @@ the job voids the night.
 Its first night finds no history, so it queues a backfill of every release from 1.0.0.Final,
 which runs after the night's own work while its window lasts, over several nights;
 `./nightly.sh --backfill` works through it at once.
+
+### Contributing a machine
+
+A machine of your own can record its nights beside the project's. It follows the steps above,
+with these differences:
+
+- It is free of other JVMs from 03:00 for about three hours every night, with the governor at
+  `performance`; a fixed clock is optional.
+- After the run by hand (step 5), open an
+  [issue](https://github.com/hardwood-hq/hardwood-benchmarks/issues/new) with the machine's
+  name, CPU, memory, operating system and JDK, and attach that run's `nightly.log`. A
+  maintainer adds you to the `hardwood-benchmark-result-reporters` team, which can push to
+  hardwood-benchmark-results; create `token-results` after that.
+- It always runs with `--no-alert` and has no `token-issues`: its change points appear on the
+  history page, and no issue is opened for its regressions or failing nights. Read its night
+  reports to see whether it still measures.
+- To stop, disable the timer and say so on the issue; a maintainer removes the machine's
+  directory and your team membership.
 
 ## Publication runs
 
