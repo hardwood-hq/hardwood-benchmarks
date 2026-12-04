@@ -12,7 +12,9 @@ import dev.hardwood.HardwoodContext;
 /// The context a Hardwood contender reads and writes on: a pool of `-Dperf.threads` threads
 /// when that property is set, Hardwood's default size otherwise. A contender opens one per
 /// operation where Hardwood would otherwise create and own one, and closes it after its reader
-/// or writer, so the cost of starting the pool stays in the measurement.
+/// or writer, so the cost of starting the pool stays in the measurement. A benchmark whose
+/// reads take a few milliseconds opens one for the trial instead, as `run-mixed.sh` does:
+/// starting a pool per operation would be a large share of such a read (#81).
 ///
 /// [BenchReport#writeMeta] records the pool size in the meta sidecar, so a run at a set size is
 /// labelled as one. Every Hardwood contender takes its context from here, so that the size
