@@ -303,7 +303,8 @@ writes the page again from the merged tree, so a conflict there resolves itself;
 anywhere else would mean two jobs share a name, and fails the push. A machine epoch is still
 its hardware and JVM, so a JDK update starts new series within the machine's directory.
 
-**The box to itself.** A night holds a lock (`~/nightly/lock`) and starts only when no JVM runs
+**The box to itself.** A night holds a lock (`~/nightly/lock`), which on a cloud-boxes machine is
+also the lease every other measurement holds, and starts only when no JVM runs
 and no one else pinned the clock: `profiling-setup` holds no state, and the clock has its
 unpinned cap with boost on. With `profiling-setup` installed (cloud-boxes' `bench_host`
 role) it pins the clock and restores it at the end, and a pin that fails skips the night;
