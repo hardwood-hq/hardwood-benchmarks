@@ -106,9 +106,9 @@ LOG="$RUN/nightly.log"
 STARTED=$(date +%s)
 exec 9> "$HOME_DIR/lock"
 if ! flock -n 9; then
-  # The lock is also the box's measurement lease, which bench-run (cloud-boxes) takes for an
+  # The lock is also the box's measurement lease, which bench-lease (cloud-boxes) takes for an
   # ad hoc measurement: name whoever holds it.
-  holder="$(bench-run --holder 2>/dev/null | cut -f2)"
+  holder="$(bench-lease holder 2>/dev/null | cut -f2)"
   echo "$(date +%T) $HOME_DIR/lock is held by ${holder:-another nightly run}" | tee -a "$LOG"
   exit 0
 fi
