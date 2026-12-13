@@ -102,7 +102,8 @@ pass.
 
 A full read of the Overture Maps places file (struct / list / map), every leaf of every
 record: Hardwood's row reader with typed getters, field positions resolved from the schema
-once, and Hardwood's column readers over every leaf column, against `AvroParquetReader` by
+once, Hardwood's row reader through `getValue`, walking the structs, lists and maps it
+returns, and Hardwood's column readers over every leaf column, against `AvroParquetReader` by
 name and by index. A checksum proves they read identical data.
 
 The download resolves the STAC catalog's latest release and records it in the meta sidecar

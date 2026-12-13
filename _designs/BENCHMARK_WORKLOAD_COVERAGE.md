@@ -35,7 +35,7 @@ does not decide the kind: `run-fixedlist.sh` is Hardwood-only and published.
 | `run-flat.sh` | published | Full scan of 20 flat columns, multi-file | NYC taxi, 2025 layout; ZSTD | Hardwood columnar and row; parquet-java columnar; `AvroParquetReader`; Arrow Dataset (JNI) | built |
 | `run-filter.sh` | published | `event_time < T` over a time-clustered file, reading `amount`; `selective` (5 %) and `matchAll` | generated event file; SNAPPY | Hardwood columnar and row, each with an unfiltered control; parquet-java, filtered and unfiltered; `AvroParquetReader` with filter | built |
 | `run-bloom.sh` | published | Equality point lookup, bloom-bearing file against a statistics-only twin | generated; SNAPPY | Hardwood and parquet-java, each with and without bloom | built |
-| `run-nested.sh` | published | Full record read of deeply nested struct / list / map | Overture Maps places; ZSTD | Hardwood row, typed, and columnar; `AvroParquetReader` | built |
+| `run-nested.sh` | published | Full record read of deeply nested struct / list / map | Overture Maps places; ZSTD | Hardwood row (typed and generic) and columnar; `AvroParquetReader` | built |
 | `run-fixedlist.sh` | published | `LIST<float32>` fast path on and off across vector lengths | generated; UNCOMPRESSED by default, `-Dperf.compression` | Hardwood column and row, fast path and baseline; flat floor | built |
 | `run-window.sh` | regression-only | `event_time >= T` for the most recent 5 / 25 / 75 % of the time range: pruned row groups, one straddling the boundary, and row groups proven fully matching, whose `event_time` is not read (#1274) | generated event file, time-sorted, 16 MB row groups; SNAPPY | Hardwood columnar and row, each filtered and unfiltered | built |
 | `run-dictfilter.sh` | regression-only | `url IN (5 values)` over a dictionary-encoded column of 1,000 distinct URLs of about 40 bytes, reading each match with `getString`: the predicate is decided once per dictionary entry, and the matches resolve through the entry ids without byte views (#859) | generated, 5M rows; SNAPPY | Hardwood row reader | built |
@@ -111,7 +111,7 @@ suite](REGRESSION_SUITE.md) describes how they are measured, recorded and analys
 | | | `hardwoodRowReaderIndexed` | the row reader over a projection | |
 | `run-wide.sh` | fixed | `hardwoodColumnar` | every column of a 10,000-column file: what a read repeats per batch and column | |
 | `run-nested-columns.sh` | Overture places, whole file | `hardwoodColumnReaders` | nested decoding, decode-bound | yes |
-| `run-nested.sh` | Overture places, 20,000 rows | `hardwoodRowReaderTyped` | nested record assembly through the typed row reader | |
+| `run-nested.sh` | Overture places, 20,000 rows | `hardwoodRowReaderTyped`, `hardwoodRowReaderGeneric` | nested record assembly through the row reader, by typed getters and by `getValue` | |
 | `run-binary.sh` | fixed | `hardwoodColumnViews` | `PLAIN` byte arrays through their byte views | |
 | | | `hardwoodRowStrings` | byte arrays materialised as `String`s | |
 | `run-nullable.sh` | fixed | `hardwoodColumns` | fixed-width values of pages with random nulls, at 10 and 50 % | |
