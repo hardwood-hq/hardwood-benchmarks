@@ -111,7 +111,7 @@ suite](REGRESSION_SUITE.md) describes how they are measured, recorded and analys
 | | | `hardwoodRowReaderIndexed` | the row reader over a projection | |
 | `run-wide.sh` | fixed | `hardwoodColumnar` | every column of a 10,000-column file: what a read repeats per batch and column | |
 | `run-nested-columns.sh` | Overture places, whole file | `hardwoodColumnReaders` | nested decoding, decode-bound | yes |
-| `run-nested.sh` | Overture places, 20,000 rows | `hardwoodRowReaderTyped`, `hardwoodRowReaderGeneric` | nested record assembly through the row reader, by typed getters and by `getValue` | |
+| `run-nested.sh` | Overture places, 100,000 rows | `hardwoodRowReaderTyped`, `hardwoodRowReaderGeneric` | nested record assembly through the row reader, by typed getters and by `getValue` | |
 | `run-binary.sh` | fixed | `hardwoodColumnViews` | `PLAIN` byte arrays through their byte views | |
 | | | `hardwoodRowStrings` | byte arrays materialised as `String`s | |
 | `run-nullable.sh` | fixed | `hardwoodColumns` | fixed-width values of pages with random nulls, at 10 and 50 % | |
@@ -147,7 +147,7 @@ suite](REGRESSION_SUITE.md) describes how they are measured, recorded and analys
 `run-filter.sh`'s row reader matching every row stays for the same reason as the
 `BYTE_STREAM_SPLIT` write: a preset selects methods. `run-bloom.sh`'s statistics-only
 twin, `run-window.sh`'s unfiltered reads, `run-dictfilter.sh`'s membership over the large
-dictionary, `run-1brc.sh`'s fan-out, `run-nested.sh`'s column readers over 20,000 rows,
+dictionary, `run-1brc.sh`'s fan-out, `run-nested.sh`'s column readers over 100,000 rows,
 `run-write.sh`'s SNAPPY codec and `run-s3.sh`'s filtered scan, small bloom lookup and local
 read beside a remote one each repeat a contender above, and run only outside `--regression`.
 `run-wide.sh`'s row reader runs only outside it for another reason: on the N300 its time
