@@ -11,6 +11,7 @@ import dev.hardwood.benchmarks.BenchContext;
 import dev.hardwood.benchmarks.BenchReport;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -80,6 +81,10 @@ import dev.hardwood.schema.SchemaNode;
 ///   known schema does: field positions and types are resolved from the file
 ///   schema once per read, and every value is read through its typed getter
 ///   (`getLong`, `getString`, `getStruct`, a list's `strings()`, …).
+/// - `hardwoodRowReaderGeneric` reads each record the way an application without
+///   a known schema does: every field through `getValue`, walking the `PqStruct`,
+///   `PqList` and `PqMap` it returns, and every leaf as the boxed value it decodes
+///   to. Beside `hardwoodRowReaderTyped` it tracks the generic route's cost.
 /// - `hardwoodColumnReaders` reads every leaf column through [ColumnReaders],
 ///   batch by batch, from its value arrays, layer offsets and validity.
 /// - `avroParquetReaderNamed` / `Indexed` walk the `GenericRecord` that
@@ -136,6 +141,7 @@ public class NestedScanBenchmark {
         System.out.println("Correctness gate — reconstructing every record, comparing to AvroParquetReader:");
         Checksum ref = avro();
         check("Hardwood row reader, typed", hardwoodRowTyped(), ref);
+        check("Hardwood row reader, generic", hardwoodRowGeneric(), ref);
         check("Hardwood column readers", hardwoodColumns(), ref);
         // Named access must read the same values as indexed; the timed loop uses
         // the light per-leaf touch, whose sum is order-independent, so equal sums
@@ -174,6 +180,11 @@ public class NestedScanBenchmark {
     @Benchmark
     public long hardwoodRowReaderTyped() throws IOException {
         return hardwoodTypedScan();
+    }
+
+    @Benchmark
+    public long hardwoodRowReaderGeneric() throws IOException {
+        return hardwoodGenericScan();
     }
 
     @Benchmark
@@ -260,6 +271,77 @@ public class NestedScanBenchmark {
             }
         }
         return cs;
+    }
+
+    /// Timed generic row scan: every field is read through `getValue`, with the same
+    /// cheap per-leaf touch as the other scans.
+    private long hardwoodGenericScan() throws IOException {
+        long acc = 0;
+        try (HardwoodContext context = BenchContext.create();
+             ParquetFileReader reader = ParquetFileReader.open(inputFile, context);
+             RowReader rows = reader.rowReader()) {
+            long read = 0;
+            while (rows.hasNext() && read < MAX_ROWS) {
+                rows.next();
+                read++;
+                acc += scanGenericStruct(rows, null);
+            }
+        }
+        return acc;
+    }
+
+    /// The generic row scan folding every leaf into a [Checksum], for the gate.
+    private Checksum hardwoodRowGeneric() throws IOException {
+        Checksum cs = new Checksum();
+        try (HardwoodContext context = BenchContext.create();
+             ParquetFileReader reader = ParquetFileReader.open(inputFile, context);
+             RowReader rows = reader.rowReader()) {
+            while (rows.hasNext() && cs.rowCount < MAX_ROWS) {
+                rows.next();
+                cs.rowCount++;
+                scanGenericStruct(rows, cs);
+            }
+        }
+        return cs;
+    }
+
+    /// Reads every field of a struct-shaped accessor through `getValue`.
+    private static long scanGenericStruct(StructAccessor struct, Checksum cs) {
+        long acc = 0;
+        for (int i = 0, n = struct.getFieldCount(); i < n; i++) {
+            acc += scanGenericValue(struct.getValue(i), cs);
+        }
+        return acc;
+    }
+
+    /// A value as `getValue` returns it: a group walked through its flyweight, a leaf
+    /// touched and folded as the typed scan touches and folds it, a null skipped.
+    private static long scanGenericValue(Object value, Checksum cs) {
+        return switch (value) {
+            case null -> 0;
+            case PqStruct struct -> scanGenericStruct(struct, cs);
+            case PqList list -> {
+                long acc = 0;
+                for (Object element : list.values()) {
+                    acc += scanGenericValue(element, cs);
+                }
+                yield acc;
+            }
+            case PqMap map -> {
+                long acc = 0;
+                for (PqMap.Entry entry : map.getEntries()) {
+                    acc += scanGenericValue(entry.getKey(), cs) + scanGenericValue(entry.getValue(), cs);
+                }
+                yield acc;
+            }
+            case String string -> string(string, cs);
+            case byte[] bytes -> bytes(bytes.length, cs);
+            case Boolean bool -> number(bool ? 1 : 0, cs);
+            // A DECIMAL decodes to a BigDecimal, which the typed scan reads as its unscaled value
+            case BigDecimal decimal -> throw new IllegalStateException("No generic read for " + value.getClass());
+            case Number number -> number(number.doubleValue(), cs);
+            default -> throw new IllegalStateException("No generic read for " + value.getClass());
+        };
     }
 
     /// Reads every field of a struct-shaped accessor by position, returning the
@@ -679,9 +761,11 @@ public class NestedScanBenchmark {
     ///   (Hardwood's) agree exactly, and XOR is order-independent.
     ///
     /// All three are exact integers, so the gate is exact equality — no tolerance.
-    /// Long-tail logical leaves (date / time / decimal / uuid) are counted in
-    /// `leafCount` but not value-folded; Overture places has none, and `leafCount`
-    /// still gates their structure if a future dataset introduces them.
+    /// Long-tail logical leaves (date / time / decimal / uuid) are not folded alike
+    /// by every contender: the typed scans read their stored value, Avro's and the
+    /// generic scan's decoded value. Overture places has none; the generic scan
+    /// refuses one, naming its type, so a release that introduces such a leaf fails
+    /// the gate at that leaf and the fold has to be extended.
     static final class Checksum {
         long rowCount;
         long leafCount;
