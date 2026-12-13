@@ -119,8 +119,9 @@ leaf count and the share of compressed bytes in `STRING` columns.
 
 `NestedColumnScanBenchmark`: `hardwoodColumnReaders` over the whole Overture file, read as
 `run-nested.sh`'s column readers read it, under a regression preset of its own.
-`run-nested.sh`'s preset reads 20,000 rows, where the read is mostly per-read setup and the
-typed row reader is bound by its consumer thread, so neither shows a change to nested
+`run-nested.sh`'s preset reads 100,000 rows, enough that the per-row work outweighs opening
+the file and waiting for its first batch, and its row readers are bound by their consumer
+thread, so they show a change to the row reader's accessors and flyweights but not to nested
 decoding; over the whole file the column readers are bound by decoding. Takes
 `run-nested.sh`'s flags and file.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Nested column-reader regression: NestedColumnScanBenchmark, the column readers over the
-# whole Overture Maps places file, which run-nested.sh's regression preset caps at 20,000 rows. See
+# whole Overture Maps places file, which run-nested.sh's regression preset caps at 100,000 rows. See
 # ./run-nested-columns.sh --help.
 #
 set -euo pipefail
@@ -26,8 +26,8 @@ Regression preset (--regression): the whole file, --warmup 8 --meas 5 --time 2 (
 Quick profile (run-regression.sh --profile quick): contenders matching hardwoodColumnReaders
 
 The benchmark is NestedColumnScanBenchmark, which reads the file as run-nested.sh's
-hardwoodColumnReaders does, under a regression preset of its own. run-nested.sh's preset reads 20,000 rows, where the read is
-mostly per-read setup and its typed row reader is bound by its consumer thread; over the
+hardwoodColumnReaders does, under a regression preset of its own. run-nested.sh's preset reads 100,000 rows, where its row
+readers are bound by their consumer thread; over the
 whole file the column readers are bound by decoding, so a change to nested decoding or
 to the real-items view shows here."
 
