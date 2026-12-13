@@ -29,6 +29,7 @@ import org.apache.parquet.hadoop.ParquetReader;
 import org.apache.parquet.hadoop.util.HadoopInputFile;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.CompilerControl;
 import org.openjdk.jmh.annotations.Fork;
 import org.openjdk.jmh.annotations.Level;
 import org.openjdk.jmh.annotations.Measurement;
@@ -89,6 +90,11 @@ import dev.hardwood.schema.SchemaNode;
 ///   batch by batch, from its value arrays, layer offsets and validity.
 /// - `avroParquetReaderNamed` / `Indexed` walk the `GenericRecord` that
 ///   `AvroParquetReader` materializes, by field name and by position.
+///
+/// The row scans walk the schema by mutually recursive methods, each kept out of line
+/// (`@CompilerControl(DONT_INLINE)`): inlined, C2 shaped the recursion differently in each JVM,
+/// which changed what the accessors inlined into and escape analysis removed, so the forks of
+/// one contender differed by several percent.
 ///
 /// parquet-java is single-threaded by construction; the single-core Hardwood
 /// number comes from the taskset-pinned pass, which `run-nested.sh` runs after the
@@ -306,6 +312,7 @@ public class NestedScanBenchmark {
     }
 
     /// Reads every field of a struct-shaped accessor through `getValue`.
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
     private static long scanGenericStruct(StructAccessor struct, Checksum cs) {
         long acc = 0;
         for (int i = 0, n = struct.getFieldCount(); i < n; i++) {
@@ -316,6 +323,7 @@ public class NestedScanBenchmark {
 
     /// A value as `getValue` returns it: a group walked through its flyweight, a leaf
     /// touched and folded as the typed scan touches and folds it, a null skipped.
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
     private static long scanGenericValue(Object value, Checksum cs) {
         return switch (value) {
             case null -> 0;
@@ -346,6 +354,7 @@ public class NestedScanBenchmark {
 
     /// Reads every field of a struct-shaped accessor by position, returning the
     /// leaves' touch sum and folding them into `cs` when it is not `null`.
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
     private static long scanStruct(StructAccessor struct, Field[] fields, Checksum cs) {
         long acc = 0;
         for (int i = 0; i < fields.length; i++) {
@@ -354,6 +363,7 @@ public class NestedScanBenchmark {
         return acc;
     }
 
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
     private static long scanField(StructAccessor struct, int i, Field field, Checksum cs) {
         return switch (field.kind()) {
             case STRUCT -> {
@@ -372,6 +382,7 @@ public class NestedScanBenchmark {
         };
     }
 
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
     private static long scanLeaf(StructAccessor struct, int i, Kind kind, Checksum cs) {
         return switch (kind) {
             case INT -> number(struct.getInt(i), cs);
@@ -385,6 +396,7 @@ public class NestedScanBenchmark {
         };
     }
 
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
     private static long scanList(PqList list, Field element, Checksum cs) {
         long acc = 0;
         switch (element.kind()) {
@@ -447,6 +459,7 @@ public class NestedScanBenchmark {
         return acc;
     }
 
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
     private static long scanMap(PqMap map, Field field, Checksum cs) {
         long acc = 0;
         for (PqMap.Entry entry : map.getEntries()) {
