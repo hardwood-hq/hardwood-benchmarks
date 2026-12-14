@@ -1,0 +1,7 @@
+# The Python side of the benchmarks: the PyArrow, DuckDB and Polars contenders, and the S3
+# benchmark's small-files fixture. Compile into requirements.txt under Python 3.14:
+#   pip-compile --no-emit-index-url --strip-extras python/requirements.in
+duckdb==1.5.6
+numpy
+polars==2.0.0
+pyarrow==26.0.0

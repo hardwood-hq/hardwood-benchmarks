@@ -13,7 +13,6 @@ ROWS=100000000
 RUNS=10
 WARMUP=2
 GATE_ONLY=""
-PYTHON="${PYTHON:-python3}"
 
 usage() {
   cat <<EOF
@@ -29,8 +28,8 @@ from start to printed result with the OS page cache warm:
              FAN_WORKERS workers (default 8) and FAN_DECODE decode threads
              (default 4), with its own AOT cache
   duckdb     the DuckDB CLI $DUCKDB_VERSION, downloaded to target/engines/
-  polars     engines/onebrc_polars.py   } in a venv under target/engines/, versions
-  pyarrow    engines/onebrc_pyarrow.py  } pinned in engines/requirements.txt
+  polars     engines/onebrc_polars.py   } in a venv under target/venvs/, versions
+  pyarrow    engines/onebrc_pyarrow.py  } pinned in python/requirements.txt
 
 Before timing, every contender's output is compared with the aggregate the generator
 recorded next to the file; a mismatch stops the run.
@@ -44,8 +43,8 @@ Usage: ./run-1brc-engines.sh [options]
   --gate                check every contender's output, then exit (no timing)
   --help, -h            show this help
 
-Needs hyperfine (https://github.com/sharkdp/hyperfine) and python3 with venv (PYTHON=
-to pick another interpreter). Results: target/engines/1brc-<rows>.{json,md}, with the
+Needs hyperfine (https://github.com/sharkdp/hyperfine) and Python 3.14, as python3 or
+python3.14 (BENCH_PYTHON= to pick another interpreter). Results: target/engines/1brc-<rows>.{json,md}, with the
 engine, JVM and machine versions in target/engines/1brc-<rows>-versions.txt.
 ONLY="hardwood duckdb" times a subset of the contenders.
 EOF
@@ -115,7 +114,7 @@ DUCKDB="$OUT/duckdb-$DUCKDB_VERSION-${duck_asset%.zip}/duckdb"
 if [ ! -x "$DUCKDB" ]; then
   mkdir -p "$(dirname "$DUCKDB")"
   curl -fsSL -o "$OUT/$duck_asset" "https://github.com/duckdb/duckdb/releases/download/v$DUCKDB_VERSION/$duck_asset"
-  "$PYTHON" -m zipfile -e "$OUT/$duck_asset" "$(dirname "$DUCKDB")"
+  python3 -m zipfile -e "$OUT/$duck_asset" "$(dirname "$DUCKDB")"
   chmod +x "$DUCKDB"
   rm "$OUT/$duck_asset"
 fi
@@ -139,27 +138,28 @@ FROM s;
 EOF
 DUCK="$DUCKDB -noheader -list -f $SQL"
 
-# Polars and PyArrow: a venv per requirements file, rebuilt when the file changes.
-VENV="$OUT/venv-$(cksum < engines/requirements.txt | cut -d' ' -f1)"
-if [ ! -x "$VENV/bin/python" ]; then
-  "$PYTHON" -m venv "$VENV"
-  "$VENV/bin/pip" install -q --disable-pip-version-check -r engines/requirements.txt
+ALL_NAMES=(hardwood hardwood-fanout duckdb polars pyarrow)
+selected() { [[ " ${ONLY:-${ALL_NAMES[*]}} " == *" $1 "* ]]; }
+
+# Polars and PyArrow, in the venv of the versions python/requirements.txt pins, where either runs.
+VENV=""
+if selected polars || selected pyarrow; then
+  VENV="$(python/venv.sh python/requirements.txt target/venvs)"
 fi
 POLARS="$VENV/bin/python engines/onebrc_polars.py $FILE"
 PYARROW="$VENV/bin/python engines/onebrc_pyarrow.py $FILE"
 
-ALL_NAMES=(hardwood hardwood-fanout duckdb polars pyarrow)
 ALL_COMMANDS=("$HARDWOOD $FILE" "$HARDWOOD_FAN $FILE" "$DUCK" "$POLARS" "$PYARROW")
 NAMES=(); COMMANDS=()
 for i in "${!ALL_NAMES[@]}"; do
-  if [[ " ${ONLY:-${ALL_NAMES[*]}} " == *" ${ALL_NAMES[i]} "* ]]; then NAMES+=("${ALL_NAMES[i]}"); COMMANDS+=("${ALL_COMMANDS[i]}"); fi
+  if selected "${ALL_NAMES[i]}"; then NAMES+=("${ALL_NAMES[i]}"); COMMANDS+=("${ALL_COMMANDS[i]}"); fi
 done
 
 echo "---- Gate: every contender against $EXPECTED ----"
 for i in "${!NAMES[@]}"; do
   actual="$OUT/${NAMES[i]}-$ROWS.out"
   ${COMMANDS[i]} > "$actual"
-  if ! "$PYTHON" -c 'import sys; a, b = (open(p, encoding="utf-8").read().strip() for p in sys.argv[1:]); sys.exit(a != b)' \
+  if ! python3 -c 'import sys; a, b = (open(p, encoding="utf-8").read().strip() for p in sys.argv[1:]); sys.exit(a != b)' \
       "$actual" "$EXPECTED"; then
     echo "${NAMES[i]} disagrees with the generator's aggregate: compare $actual with $EXPECTED" >&2
     exit 1
@@ -175,7 +175,9 @@ VERSIONS="$OUT/1brc-$ROWS-versions.txt"
   echo "java: $("$JAVA" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.runtime.version = //p')"
   echo "hardwood-core: $(tr ':' '\n' <<< "$LEAN_CP" | sed -n 's:.*/hardwood-core-\(.*\)\.jar$:\1:p')"
   echo "duckdb: $("$DUCKDB" --version)"
-  "$VENV/bin/python" -c 'import polars, pyarrow; print(f"polars: {polars.__version__}\npyarrow: {pyarrow.__version__}")'
+  if [[ -n "$VENV" ]]; then
+    "$VENV/bin/python" -c 'import polars, pyarrow; print(f"polars: {polars.__version__}\npyarrow: {pyarrow.__version__}")'
+  fi
   echo "hyperfine: $(hyperfine --version)"
 } | tee "$VERSIONS"
 

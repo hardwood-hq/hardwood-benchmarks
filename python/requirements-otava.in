@@ -1,0 +1,4 @@
+# Apache Otava, which nightly.sh runs to find change points. Compile into requirements-otava.txt
+# under Python 3.14:
+#   pip-compile --no-emit-index-url --strip-extras python/requirements-otava.in
+apache-otava==0.8.1
