@@ -277,11 +277,11 @@ all cores.
   reader by dictionary id, one row-group byte-range split per processor.
 - **DuckDB** runs its CLI, downloaded at the version the script pins.
 - **Polars** and **PyArrow** run a script each from `engines/`, in a venv with the versions
-  `engines/requirements.txt` pins.
+  `python/requirements.txt` pins.
 
 Before timing, the script checks every output against the aggregate the generator recorded.
 Results go to `target/engines/`, with the engine, JVM and machine versions beside them.
-Needs hyperfine and `python3`.
+Needs hyperfine and Python 3.14, as `python3` or `python3.14`.
 
 ## Writes — `run-write.sh`
 
@@ -341,9 +341,10 @@ S3_LATENCY_MS=235 ./run-s3.sh --include hardwoodManySmallFiles --warmup 0 --meas
 ```
 
 Outside `--regression`, `run-s3.sh` writes its files on first use, with PyArrow and NumPy
-pinned in a virtualenv under `target/` (needs `python3` with `venv`), and gates the contender
-only when the run includes it. The gate compares the row count with the manifest and a sum
-per column with the local read's, exactly.
+in a virtualenv under `target/` of the versions `python/requirements.txt` pins (needs
+Python 3.14, as `python3` or `python3.14`), and gates the contender only when the run
+includes it. The gate compares the row count with the manifest and a sum per column with the
+local read's, exactly.
 
 **The endpoint.** `./s3-env.sh start | stop | status` runs it, downloaded into
 `target/s3-env/` on first use and pinned to one core where `taskset` exists (`S3_ENV_CPU`,
@@ -373,11 +374,11 @@ part size and the endpoint's latency and bandwidth. The benchmark is in a packag
 `s3write`, builds on the `write` package's classes, and needs `S3Source.outputFile`
 (1.1.0.CR1 and later).
 
-**PyArrow and DuckDB.** `run-s3-write-python.sh` runs them beside it, in a virtualenv of
-pinned versions under `target/`. Run `./run-s3-write.sh --gate` first: each engine rewrites
-the file the gate wrote (`target/s3-write-fixture.parquet`, so every writer encodes the same
-values) to memory or a local file and to the write port, ZSTD, with the fixture file's
-row-group size.
+**PyArrow and DuckDB.** `run-s3-write-python.sh` runs them beside it, in a virtualenv under
+`target/` of the versions `python/requirements.txt` pins (needs Python 3.14, as `python3` or
+`python3.14`). Run `./run-s3-write.sh --gate` first: each engine rewrites the file the gate
+wrote (`target/s3-write-fixture.parquet`, so every writer encodes the same values) to memory or
+a local file and to the write port, ZSTD, with the fixture file's row-group size.
 
 - PyArrow runs at its default ZSTD level (1) and at level 3, and writes the page index and
   page checksums, as the Java writers do. It uploads in parts of its own fixed size, in the

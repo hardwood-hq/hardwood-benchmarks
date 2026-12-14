@@ -61,7 +61,7 @@ does not decide the kind: `run-fixedlist.sh` is Hardwood-only and published.
 `run-1brc-engines.sh`, the one engine comparison, times `run-1brc.sh`'s workload as one
 process per engine (Hardwood on the JVM, the DuckDB CLI, Polars, PyArrow) with hyperfine,
 start to printed result, because engines outside the JVM cannot run under JMH. Its
-contenders' versions are pinned in the script and in `engines/requirements.txt`, and it
+contenders' versions are pinned in the script and in `python/requirements.txt`, and it
 is never part of a regression run (#1476).
 
 `run-write.sh` and `run-s3.sh` appear twice: the regression-only form is built first,

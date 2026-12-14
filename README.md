@@ -129,8 +129,7 @@ records, the settled and bimodal verdicts, the gates, and the nightly job, whose
 `./run-regression.sh --profile nightly <version>` runs every regression contender, as a night
 does, and writes the same `target/regression/` set; it records nothing in the results.
 
-- It needs, beyond the JDK, Python 3.10 or later (and, where that is 3.15 or later, a Python
-  3.14 as `python3.14` for the S3 benchmark's PyArrow), `curl`, and Linux or macOS on x86-64
+- It needs, beyond the JDK, Python 3.10 or later as `python3`, `curl`, and Linux or macOS on x86-64
   or ARM64 for the S3 endpoint's downloads.
 - The first run downloads and generates its data, about 10 GB under `target/`, before it
   measures; the Overture file alone is about 1.5 GB.
@@ -143,8 +142,9 @@ does, and writes the same `target/regression/` set; it records nothing in the re
 The machine should be dedicated to the job while it runs, from 03:00 for about three hours: any JVM outside
 the job voids the night.
 
-1. Install a JDK 25 that a login shell finds, Python 3.10 or later (and, where that is 3.15 or
-   later, a Python 3.14 as `python3.14` for Otava and the S3 benchmark's PyArrow), git and Maven's
+1. Install a JDK 25 that a login shell finds, Python 3.14 as `python3` or `python3.14` (for Otava,
+   which the job installs at the versions `python/requirements-otava.txt` pins; the other
+   steps need Python 3.10 or later as `python3`), git and Maven's
    prerequisites. The S3 scripts download s3proxy themselves.
 2. Name the machine: lower-case letters, digits and dashes, in
    `/etc/hardwood-benchmarks/machine`. The name is the machine's directory in

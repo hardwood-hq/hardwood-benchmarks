@@ -2,8 +2,8 @@
 #
 # PyArrow and DuckDB beside the S3 write benchmark: they rewrite the file run-s3-write.sh's gate
 # wrote (target/s3-write-fixture.parquet) to memory or a local file and to the emulated object
-# store's write port (s3-env.sh, 18082), on the cores the endpoint does not use. The pinned
-# versions live in a virtualenv under target/, created on first use.
+# store's write port (s3-env.sh, 18082), on the cores the endpoint does not use, in a virtualenv
+# under target/ of the versions python/requirements.txt pins, created on first use.
 #
 #   ./run-s3-write.sh --gate && ./run-s3-write-python.sh
 #
@@ -16,20 +16,7 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   exit 0
 fi
 
-PYARROW_VERSION=24.0.0
-DUCKDB_VERSION=1.5.6
-# One virtualenv per pair of pinned versions, renamed into place only once its install succeeded,
-# so a failed install or a version bump never leaves a run on the wrong packages.
-VENV="target/py-venv-pyarrow-$PYARROW_VERSION-duckdb-$DUCKDB_VERSION"
-if [[ ! -x "$VENV/bin/python" ]]; then
-  rm -rf "$VENV.tmp"
-  # PyArrow and DuckDB ship wheels for Python up to 3.14; where python3 is newer, the venv uses
-  # python3.14, which a distribution packages beside it (Fedora 45).
-  py=python3; python3 -c 'import sys; sys.exit(sys.version_info >= (3, 15))' || py=python3.14
-  "$py" -m venv "$VENV.tmp"
-  "$VENV.tmp/bin/pip" -q install "pyarrow==$PYARROW_VERSION" "duckdb==$DUCKDB_VERSION"
-  mv "$VENV.tmp" "$VENV"
-fi
+VENV="$(python/venv.sh python/requirements.txt target/venvs)"
 
 started=0
 if [[ "$(./s3-env.sh status)" != running ]]; then

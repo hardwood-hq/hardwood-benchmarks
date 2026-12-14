@@ -29,8 +29,6 @@ fi
 source ./bench-common.sh
 
 BENCH_PACKAGE='s3'
-PYARROW_VERSION=24.0.0
-NUMPY_VERSION=2.4.6
 SMALL_FILES_COUNT=200
 SMALL_FILES_MIN_KIB=100
 SMALL_FILES_MAX_KIB=5120
@@ -62,29 +60,21 @@ timing, each read is checked against the local file, and its request and byte co
 are recorded in the meta sidecar.
 
 hardwoodManySmallFiles reads $SMALL_FILES_COUNT files of ${SMALL_FILES_MIN_KIB} KiB to ${SMALL_FILES_MAX_KIB} KiB, written on first use by
-PyArrow $PYARROW_VERSION and NumPy $NUMPY_VERSION in a virtualenv under target/ (needs python3
-with venv) on every run outside --regression. One read takes about 8 s at 30 ms and 50 s at
+PyArrow in a virtualenv under target/ of the versions python/requirements.txt pins (needs
+Python 3.14, as python3 or python3.14) on every run outside --regression. One read takes about 8 s at 30 ms and 50 s at
 235 ms, where this run takes about 3 min:
   S3_LATENCY_MS=235 ./run-s3.sh --include hardwoodManySmallFiles --warmup 0 --meas 2 --time 1"
 
 bench_parse_args "$@"
 # The many-small-files fixture, outside --regression, which leaves its contender out. Its directory
-# names every input it is written with: the parameters, the pinned versions and a checksum of the
-# generator. The virtualenv, renamed into place once its install
-# succeeded, holds the pinned PyArrow and NumPy.
+# names every input it is written with: the parameters, the PyArrow and NumPy versions the lock
+# pins and a checksum of the generator.
 if [[ -z "${BENCH_REGRESSION:-}" ]]; then
-  small_files="target/small_files_n${SMALL_FILES_COUNT}_${SMALL_FILES_MIN_KIB}k-${SMALL_FILES_MAX_KIB}k_seed${SMALL_FILES_SEED}_pyarrow${PYARROW_VERSION}_numpy${NUMPY_VERSION}_gen$(cksum < python/small_files.py | cut -d' ' -f1)"
+  pyarrow="$(sed -n 's/^pyarrow==//p' python/requirements.txt)"
+  numpy="$(sed -n 's/^numpy==//p' python/requirements.txt)"
+  small_files="target/small_files_n${SMALL_FILES_COUNT}_${SMALL_FILES_MIN_KIB}k-${SMALL_FILES_MAX_KIB}k_seed${SMALL_FILES_SEED}_pyarrow${pyarrow}_numpy${numpy}_gen$(cksum < python/small_files.py | cut -d' ' -f1)"
   if [[ ! -f "$small_files/manifest.tsv" ]]; then
-    venv="target/py-venv-pyarrow-$PYARROW_VERSION-numpy-$NUMPY_VERSION"
-    if [[ ! -x "$venv/bin/python" ]]; then
-      rm -rf "$venv.tmp"
-      # PyArrow and NumPy ship wheels for Python up to 3.14; where python3 is newer, the venv uses
-      # python3.14, which a distribution packages beside it (Fedora 45).
-      py=python3; python3 -c 'import sys; sys.exit(sys.version_info >= (3, 15))' || py=python3.14
-      "$py" -m venv "$venv.tmp"
-      "$venv.tmp/bin/pip" -q install "pyarrow==$PYARROW_VERSION" "numpy==$NUMPY_VERSION"
-      mv "$venv.tmp" "$venv"
-    fi
+    venv="$(python/venv.sh python/requirements.txt target/venvs)"
     echo "Generating $SMALL_FILES_COUNT small files at $small_files..."
     "$venv/bin/python" -I python/small_files.py "$small_files" "$SMALL_FILES_COUNT" "$SMALL_FILES_MIN_KIB" \
       "$SMALL_FILES_MAX_KIB" "$SMALL_FILES_SEED"
