@@ -9,8 +9,11 @@ package dev.hardwood.benchmarks.write;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import org.openjdk.jmh.annotations.Benchmark;
@@ -42,6 +45,7 @@ import dev.hardwood.metadata.FileMetaData;
 import dev.hardwood.metadata.RowGroup;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.reader.RowReader;
+import dev.hardwood.schema.ColumnSchema;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnWriter;
 import dev.hardwood.writer.ParquetFileWriter;
@@ -103,6 +107,26 @@ public class WriteBenchmark {
     public long hardwoodRow() throws IOException {
         writeRows(out, fixture, schema, config);
         return out.position();
+    }
+
+    /// Column writer: the last million rows of a month of NYC taxi trips, every column with the
+    /// source file's types and annotations, so the writer keeps dictionaries of the sizes real
+    /// data gives it, numeric ones included, and writes the nulls real data has.
+    @Benchmark
+    public long hardwoodColumnarTaxi(TaxiWriteState taxi) throws IOException {
+        writeTaxi(out, taxi.data, taxi.schema, config);
+        return out.position();
+    }
+
+    static void writeTaxi(OutputFile out, TaxiColumns data, FileSchema schema, WriterConfig config) throws IOException {
+        try (HardwoodContext context = BenchContext.create();
+             ParquetFileWriter writer = Writers.create(out, schema, config, context)) {
+            ColumnWriter columns = writer.columnWriter();
+            for (int b = 0; b < data.batchCount(); b++) {
+                int i = b;
+                columns.writeBatch(batch -> data.fill(batch, i));
+            }
+        }
     }
 
     public static void writeColumnar(OutputFile out, WriteFixture f, FileSchema schema, WriterConfig config) throws IOException {
@@ -187,6 +211,43 @@ public class WriteBenchmark {
         }
         System.out.printf("Gate passed [%s] — column and row writer files read back %d rows, every column matching (%,d chunk bytes).%n",
                 codec, f.rows, size);
+        return size;
+    }
+
+    /// Writes the taxi columns with `codec` through the column writer, reads the file back and
+    /// checks its row count, every column's type and annotation, and every column's values in row
+    /// order against them. Returns the file's compressed column-chunk bytes.
+    private static long gateTaxi(TaxiColumns taxi, String codec) throws IOException {
+        MemoryOutputFile out = new MemoryOutputFile();
+        writeTaxi(out, taxi, taxi.schema(), config(codec));
+        InputFile file = InputFile.of(ByteBuffer.wrap(out.toByteArray()));
+        TaxiColumns.Checksum expected = taxi.checksum();
+        TaxiColumns.Checksum actual = TaxiColumns.checksum(file, taxi.columns);
+        if (!actual.equals(expected)) {
+            throw new IllegalStateException(String.format("[%s, taxi] read back %s; wrote %s", codec, actual, expected));
+        }
+        long size;
+        try (ParquetFileReader reader = ParquetFileReader.open(file)) {
+            FileMetaData metadata = reader.getFileMetaData();
+            if (metadata.numRows() != taxi.rows) {
+                throw new IllegalStateException(String.format("[%s, taxi] wrote %d rows; the file states %d",
+                        codec, taxi.rows, metadata.numRows()));
+            }
+            List<ColumnSchema> written = reader.getFileSchema().getColumns();
+            for (int c = 0; c < taxi.columns.length; c++) {
+                ColumnSchema source = taxi.columns[c];
+                ColumnSchema column = written.get(c);
+                if (!column.name().equals(source.name()) || column.type() != source.type()
+                        || column.repetitionType() != source.repetitionType()
+                        || !Objects.equals(column.logicalType(), source.logicalType())) {
+                    throw new IllegalStateException(String.format("[%s, taxi] column %d written as %s; the source has %s",
+                            codec, c, column, source));
+                }
+            }
+            size = compressedChunkBytes(metadata);
+        }
+        System.out.printf("Gate passed [%s] — taxi file reads back %d rows of %d columns, every column matching (%,d chunk bytes).%n",
+                codec, taxi.rows, taxi.columns.length, size);
         return size;
     }
 
@@ -288,14 +349,23 @@ public class WriteBenchmark {
         WriteFixture fixture = new WriteFixture(ROWS);
         long snappyBytes = gate(fixture, "SNAPPY");
         long zstdBytes = gate(fixture, "ZSTD");
+        Path taxiFile = TaxiWriteState.file();
+        TaxiColumns taxi = TaxiColumns.load(taxiFile, TaxiWriteState.ROWS);
+        long taxiSnappyBytes = gateTaxi(taxi, "SNAPPY");
+        long taxiZstdBytes = gateTaxi(taxi, "ZSTD");
         if (Boolean.getBoolean("perf.gate")) {
             return;
         }
-        System.out.printf("Run params: %,d rows; writes %,d bytes with SNAPPY, %,d with ZSTD%n",
-                ROWS, snappyBytes, zstdBytes);
+        System.out.printf("Run params: %,d rows; writes %,d bytes with SNAPPY, %,d with ZSTD; "
+                + "%,d taxi rows, %,d bytes with SNAPPY, %,d with ZSTD%n",
+                ROWS, snappyBytes, zstdBytes, taxi.rows, taxiSnappyBytes, taxiZstdBytes);
         BenchReport.fixture();
+        for (String codec : new String[] { "SNAPPY", "ZSTD" }) {
+            BenchReport.fixture("hardwoodColumnarTaxi[" + codec + "]", taxiFile);
+        }
         BenchReport.writeMeta("rows", Long.toString(ROWS),
-                "bytes.SNAPPY", Long.toString(snappyBytes), "bytes.ZSTD", Long.toString(zstdBytes));
+                "bytes.SNAPPY", Long.toString(snappyBytes), "bytes.ZSTD", Long.toString(zstdBytes),
+                "bytes.taxi-SNAPPY", Long.toString(taxiSnappyBytes), "bytes.taxi-ZSTD", Long.toString(taxiZstdBytes));
         ChainedOptionsBuilder opts = new OptionsBuilder()
                 .include(BenchReport.includePattern(WriteBenchmark.class))
                 .warmupIterations(Integer.getInteger("perf.warmup", 3))
