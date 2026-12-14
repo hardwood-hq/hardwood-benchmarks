@@ -286,9 +286,16 @@ Needs hyperfine and `python3`.
 ## Writes — `run-write.sh`
 
 500K flat, taxi-shaped records (six columns, nulls in two) written to memory through
-Hardwood's column writer and row writer, SNAPPY and ZSTD, so the number is encode
-throughput. Each file is read back and checked before timing. The meta sidecar records each
-codec's compressed column-chunk bytes (`bytes.SNAPPY`, `bytes.ZSTD`), so a version that
+Hardwood's column writer (`hardwoodColumnar`) and row writer (`hardwoodRow`), SNAPPY and
+ZSTD, so the number is encode throughput. `hardwoodColumnarTaxi` writes the last million
+rows of NYC taxi 2025-01 through the column writer, every column with the source file's types
+and annotations, in row groups of about 120,000 rows. Its numeric columns keep dictionaries of
+1 to about 10,000 entries per row group; its timestamps keep one of 62,000 to 71,000 entries in the
+first four row groups and fall back to `PLAIN` in the others; five of its columns turn null
+part way through one row group and stay null to the end. The generated records hold unique
+numeric columns and small string dictionaries instead. Each file is read back and checked
+before timing. The meta sidecar records each codec's compressed column-chunk bytes
+(`bytes.SNAPPY`, `bytes.ZSTD`, `bytes.taxi-SNAPPY`, `bytes.taxi-ZSTD`), so a version that
 writes larger files shows there even where the time does not move. Needs Hardwood's writer
 (1.1.0.Beta1 and later).
 
