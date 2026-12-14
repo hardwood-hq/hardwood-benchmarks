@@ -266,7 +266,7 @@ python3 -c 'import sys; sys.exit(sys.version_info >= (3, 15))' || OTAVA_PY=pytho
 if [ ! -x "$HOME_DIR/venv/bin/otava" ]; then
   command -v "$OTAVA_PY" > /dev/null || skip "Otava needs Python 3.14 or older: install $OTAVA_PY"
   "$OTAVA_PY" -m venv --clear "$HOME_DIR/venv" >> "$LOG" 2>&1 \
-    && "$HOME_DIR/venv/bin/pip" -q install apache-otava==0.8.0 >> "$LOG" 2>&1 \
+    && "$HOME_DIR/venv/bin/pip" -q install apache-otava==0.8.1 >> "$LOG" 2>&1 \
     || skip "Otava could not be installed"
 fi
 export OTAVA="$HOME_DIR/venv/bin/otava"
