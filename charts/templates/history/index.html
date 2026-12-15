@@ -1057,7 +1057,8 @@ async function historyOf(name) {
 }
 
 // Every machine's history, and an option in the machine list for each of its machine epochs; the
-// option picked stays picked while it is still there.
+// option picked stays picked while it is still there. The machines are listed in the order
+// machines.json lists them, and the page opens on the first.
 let histories = new Map();
 async function loadHistories() {
   const names = await (await fetch("machines.json", {cache: "no-cache"})).json();

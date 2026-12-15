@@ -298,8 +298,10 @@ reports, `otava.yaml` and `history.json`. Every path inside is relative to that 
 every step but the page's entry runs on it alone, so a night analyses only its own machine's
 series, and "a commit a night measured" means a night of that machine. No two machines write
 the same file, except the page at the root: `index.html` and `machines.json`, the list of
-directories with a `history.json`. Pushing rebases on what other machines pushed since, and
-writes the page again from the merged tree, so a conflict there resolves itself; a conflict
+directories with a `history.json`. That list keeps the order it has, which the page lists
+the machines in and opens on the first of; a machine new to it goes after them, by name, so
+the order is set by editing `machines.json` in the results. Pushing rebases on what other
+machines pushed since, and writes the page again from the merged tree, so a conflict there resolves itself; a conflict
 anywhere else would mean two jobs share a name, and fails the push. A machine epoch is still
 its hardware and JVM, so a JDK update starts new series within the machine's directory.
 
