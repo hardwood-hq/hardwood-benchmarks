@@ -31,7 +31,8 @@ only the page, which `index` writes.
       lists the clone's release tags, so the page marks a release whether or not it was measured.
   nightly.py index CHECKOUT
       Writes the page, index.html, and machines.json, the machines whose history.json it shows,
-      to the checkout's root.
+      to the checkout's root. machines.json keeps the order it lists the machines in, which the
+      page lists them in and opens on the first of; a new machine goes after them.
   nightly.py issues RESULTS --repo OWNER/NAME --token-file FILE
       Opens an issue for each regression and unstable contender not alerted yet, and records its
       URL; a failure leaves the rest for the next night.
@@ -680,8 +681,12 @@ def page(args):
 
 
 def index(args):
-    """The page and the machines it shows: each directory of the checkout with a history.json."""
-    names = sorted(d for d in os.listdir(args.checkout) if os.path.isfile(os.path.join(args.checkout, d, "history.json")))
+    """The page and the machines it shows: each directory of the checkout with a history.json, in
+    the order machines.json already lists them, which is the order of the page's machine list, and
+    a machine new to it after them, by name. The first machine is the one the page opens on."""
+    held = {d for d in os.listdir(args.checkout) if os.path.isfile(os.path.join(args.checkout, d, "history.json"))}
+    listed = [name for name in load(os.path.join(args.checkout, "machines.json"), []) if name in held]
+    names = listed + sorted(held - set(listed))
     save(os.path.join(args.checkout, "machines.json"), names)
     shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "history", "index.html"),
                 os.path.join(args.checkout, "index.html"))
