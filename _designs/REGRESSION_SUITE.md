@@ -18,7 +18,26 @@ Related documents:
   the layout and columns of the recorded history.
 - [The N300 runbook](https://github.com/gunnarmorling/cloud-boxes/blob/master/n300/benchmark.md#nightly-regression-run):
   the box, its clock pin and the timer that starts the nightly job.
-- [The plan](../_plans/REGRESSION_SUITE.md): what is still to be built.
+
+## Goals
+
+- **Steady-state numbers.** A contender is measured after it settles, in several JVMs; one that
+  is still warming during measurement is called "not settled" and gets no verdict. The suite
+  measures steady state only: the warm-up of a fresh JVM, which short-lived uses run inside, is
+  not measured.
+- **Two profiles.** `quick`, for development, runs in under 10 minutes on the N300 and compares
+  the version under test with the latest nightly results of the same machine, or, on a machine
+  without nightly runs, with a baseline version run beside it. `nightly` runs every contender in
+  up to 60 minutes per version and is recorded into the history.
+- **Hardwood against itself.** A preset times Hardwood's contenders only. The publication
+  benchmarks keep their inputs and settings: what the regression runs change lives in the
+  `--regression` presets and `run-regression.sh`, and no benchmark class takes an input only
+  for them.
+- **Every contender earns its place.** Each contender covers a code path no other covers; the
+  coverage document lists them and marks those the `quick` profile times.
+- **Few options.** `run-regression.sh` takes a profile and the versions, and a few options
+  that narrow or repeat a run; the preset fixes everything else, so runs taken at any time are
+  alike.
 
 ## Components
 
@@ -258,7 +277,9 @@ interleaved over two rounds, in `run-regression.sh`'s several-version mode, limi
 change point's script, while the night has time. What they measure, each flagged metric's
 change between the two medians and every fork's value, goes into the change point and its
 issue as evidence: a change that does not show side by side may come from the machine rather
-than the code. It decides nothing.
+than the code. It decides nothing. A false alarm this lets through, typically one outlying
+night at the newest row of a series, shows in its issue as a step in the history that the
+side-by-side run does not reproduce, and is closed by hand.
 
 **Alerts.** A new regression opens an issue on `hardwood-hq/hardwood`, labelled
 `performance` and `bug`, naming the series, the commit range and each metric's change in the
@@ -315,7 +336,8 @@ epoch records, so a pinned and an unpinned run never share a series. While it
 measures, a watcher looks for JVMs outside the job's control group; one voids the night, which
 records nothing. A JVM that has ended before the watcher reads it is skipped, since the job's
 own forks and builds end all the time. A skipped or void night still writes a report saying
-why.
+why. These checks are what keeps a disturbed night out of the history; no pinned reference
+version is measured alongside.
 
 **A night.** The job builds `origin/main` as a snapshot (`<version>-main<sha>-SNAPSHOT`),
 runs the nightly profile, records the run, analyses, runs the new regressions side by side
