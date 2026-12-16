@@ -21,7 +21,7 @@ Each directory here but `current` is a *concern*:
 | --- | --- | --- |
 | `validity` | `LeafValidity`: `dev.hardwood.Validity`, or `dev.hardwood.reader.Validity` (1.0) | — |
 | `binary` | `BinaryWindows`: `BinaryValues`, the buffer with starts and ends (Beta2, Beta3), or with offsets (1.0, Beta1) | — |
-| `writer` | `Writers`: `compression` / `primitive` by annotation / a writer on a context, or `primitive` by physical type with `logicalType` (CR1), or `codec` / `addColumn` (Beta1 to Beta3) | 1.1.0.Beta1 |
+| `writer` | `Writers`: `compression` / `defaultEncoding` / `primitive` by annotation / a writer on a context, with the configuration before the context and `encoding` (main from #2022 until #2168, between CR1 and CR2), or `primitive` by physical type with `logicalType` (CR1), or `codec` / `addColumn` (Beta1 to Beta3) | 1.1.0.Beta1 |
 | `lists` | `FloatElements`, `BooleanElements`: `PqFloatList` / `PqBooleanList`, or a boxed `List` (1.0 to CR1) | — |
 | `dictionary-ids` | probe: `ColumnReader.getDictionaryIds()` | 1.1.0.Beta2 |
 | `fixed-list-fast-path` | probe: `ReaderConfig` | 1.1.0.Beta1 |

@@ -127,8 +127,7 @@ public class FloatEncodingBenchmark {
     }
 
     private static WriterConfig config(String encoding, String codec) {
-        WriterConfig.Builder config = WriterConfig.builder()
-                .encoding(ColumnEncoding.valueOf(encoding))
+        WriterConfig.Builder config = Writers.defaultEncoding(WriterConfig.builder(), ColumnEncoding.valueOf(encoding))
                 .rowGroupBufferTargetBytes(ROW_GROUP_TARGET_BYTES);
         return Writers.codec(config, codec).build();
     }
