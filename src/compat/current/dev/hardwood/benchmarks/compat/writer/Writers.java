@@ -16,13 +16,14 @@ import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.Compression;
 import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.WriterConfig;
 
 /// The parts of Hardwood's writer API that differ between versions, as this version has them:
-/// `WriterConfig.Builder.compression`, `FileSchema.Builder.primitive` declaring an annotated
-/// column by its annotation, and a writer created on a `HardwoodContext`.
+/// `WriterConfig.Builder.compression` and `defaultEncoding`, `FileSchema.Builder.primitive`
+/// declaring an annotated column by its annotation, and a writer created on a `HardwoodContext`.
 public final class Writers {
 
     private Writers() {
@@ -33,10 +34,15 @@ public final class Writers {
         return config.compression(Compression.of(CompressionCodec.valueOf(codec)));
     }
 
+    /// Sets the encoding every column defaults to.
+    public static WriterConfig.Builder defaultEncoding(WriterConfig.Builder config, ColumnEncoding encoding) {
+        return config.defaultEncoding(encoding);
+    }
+
     /// Creates a writer whose work runs on `context`'s pool.
     public static ParquetFileWriter create(OutputFile out, FileSchema schema, WriterConfig config,
                                            HardwoodContext context) throws IOException {
-        return ParquetFileWriter.create(out, schema, config, context);
+        return ParquetFileWriter.create(out, schema, context, config);
     }
 
     /// Appends an unannotated primitive column.

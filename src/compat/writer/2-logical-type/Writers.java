@@ -16,6 +16,7 @@ import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.Compression;
 import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.WriterConfig;
@@ -32,6 +33,11 @@ public final class Writers {
     /// Compresses page bodies with `codec` at its default level.
     public static WriterConfig.Builder codec(WriterConfig.Builder config, String codec) {
         return config.compression(Compression.of(CompressionCodec.valueOf(codec)));
+    }
+
+    /// Sets the encoding every column defaults to.
+    public static WriterConfig.Builder defaultEncoding(WriterConfig.Builder config, ColumnEncoding encoding) {
+        return config.encoding(encoding);
     }
 
     /// Creates a writer whose work runs on `context`'s pool.

@@ -42,6 +42,12 @@ public final class MemoryOutputFile implements OutputFile {
         return size;
     }
 
+    /// The bytes written since the last [#create()] or [#discard()]. Versions before 1.1.0.CR2 have no
+    /// `OutputFile.length()`, so this carries no `@Override`.
+    public long length() {
+        return size;
+    }
+
     @Override
     public void discard() {
         size = 0;
