@@ -16,8 +16,10 @@ Related documents:
   versions and how to add one.
 - [hardwood-benchmark-results](https://github.com/hardwood-hq/hardwood-benchmark-results#readme):
   the layout and columns of the recorded history.
-- [The N300 runbook](https://github.com/gunnarmorling/cloud-boxes/blob/master/n300/benchmark.md#nightly-regression-run):
-  the box, its clock pin and the timer that starts the nightly job.
+- [The benchmark boxes' runbook](https://github.com/gunnarmorling/cloud-boxes/blob/master/homelab/03_benchmark.md#nightly-regression-run):
+  the machines that run the nightly job ([n300](https://github.com/gunnarmorling/cloud-boxes/blob/master/n300/README.md),
+  [ryzen-9950x](https://github.com/gunnarmorling/cloud-boxes/blob/master/ryzen-9950x/README.md)), their clock pin and the
+  timer that starts the job.
 
 ## Goals
 
