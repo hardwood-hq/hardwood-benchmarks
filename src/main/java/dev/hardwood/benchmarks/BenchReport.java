@@ -10,17 +10,22 @@ package dev.hardwood.benchmarks;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
+import java.util.regex.Pattern;
 
 import dev.hardwood.reader.ColumnReader;
 import org.apache.hadoop.conf.Configuration;
@@ -30,7 +35,14 @@ import org.apache.parquet.hadoop.metadata.BlockMetaData;
 import org.apache.parquet.hadoop.metadata.ColumnChunkMetaData;
 import org.apache.parquet.hadoop.metadata.ParquetMetadata;
 import org.apache.parquet.schema.LogicalTypeAnnotation;
+import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.results.RunResult;
+import org.openjdk.jmh.runner.NoBenchmarksException;
+import org.openjdk.jmh.runner.Runner;
+import org.openjdk.jmh.runner.RunnerException;
+import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
+import org.openjdk.jmh.runner.options.Options;
+import org.openjdk.jmh.runner.options.OptionsBuilder;
 
 /// Derives and prints throughput (M rows/s, MB/s) from JMH average-time results.
 ///
@@ -63,6 +75,89 @@ public final class BenchReport {
             return scope;
         }
         return scope + "\\..*(?:" + narrow + ").*";
+    }
+
+    /// Runs `opts` through JMH and returns the results of every contender it selects. The
+    /// contenders `-Dperf.warmupFor` names, as space-separated `method=iterations` pairs, warm up
+    /// for their own number of iterations; every other contender warms up as `opts` says. Each
+    /// such group is a JMH run of its own in this JVM, so a contender that takes longer to settle
+    /// does not lengthen the warmup of the rest. A group the run's `-Dperf.include` leaves empty
+    /// is skipped; a run that selects no contender at all fails as JMH's own run would.
+    ///
+    /// @throws IllegalArgumentException if `-Dperf.warmupFor` is malformed or names a method that
+    ///         is not one of `benchmark`'s benchmark methods
+    public static Collection<RunResult> run(ChainedOptionsBuilder opts, Class<?> benchmark) throws RunnerException {
+        Options options = opts.build();
+        Map<String, Integer> warmups = warmupOverrides(benchmark, System.getProperty("perf.warmupFor"));
+        if (warmups.isEmpty()) {
+            return new Runner(options).run();
+        }
+        String scope = Pattern.quote(benchmark.getName()) + "\\.";
+        ChainedOptionsBuilder rest = new OptionsBuilder().parent(options);
+        for (String method : warmups.keySet()) {
+            rest.exclude(scope + Pattern.quote(method) + "$");
+        }
+        List<RunResult> results = new ArrayList<>(runSelected(rest.build()));
+        for (Map.Entry<String, Integer> warmup : warmups.entrySet()) {
+            Options one = new OptionsBuilder().parent(options)
+                    .exclude(scope + "(?!" + Pattern.quote(warmup.getKey()) + "$)")
+                    .warmupIterations(warmup.getValue())
+                    .build();
+            results.addAll(runSelected(one));
+        }
+        if (results.isEmpty()) {
+            throw new NoBenchmarksException();
+        }
+        return results;
+    }
+
+    /// The results of `options`' run, none when it selects no benchmark.
+    private static Collection<RunResult> runSelected(Options options) throws RunnerException {
+        try {
+            return new Runner(options).run();
+        }
+        catch (NoBenchmarksException e) {
+            return List.of();
+        }
+    }
+
+    /// `spec`'s `method=iterations` pairs, in their order, each method checked against
+    /// `benchmark`'s benchmark methods; none for a null or blank `spec`.
+    static Map<String, Integer> warmupOverrides(Class<?> benchmark, String spec) {
+        Map<String, Integer> warmups = new LinkedHashMap<>();
+        if (spec == null || spec.isBlank()) {
+            return warmups;
+        }
+        Set<String> methods = new HashSet<>();
+        for (Method method : benchmark.getMethods()) {
+            if (method.isAnnotationPresent(Benchmark.class)) {
+                methods.add(method.getName());
+            }
+        }
+        for (String pair : spec.trim().split("\\s+")) {
+            int eq = pair.indexOf('=');
+            String method = eq > 0 ? pair.substring(0, eq) : "";
+            if (!methods.contains(method)) {
+                throw new IllegalArgumentException(String.format(
+                        "perf.warmupFor: '%s' does not name a benchmark method of %s as method=iterations",
+                        pair, benchmark.getSimpleName()));
+            }
+            int iterations;
+            try {
+                iterations = Integer.parseInt(pair.substring(eq + 1));
+            }
+            catch (NumberFormatException e) {
+                iterations = -1;
+            }
+            if (iterations < 0) {
+                throw new IllegalArgumentException(String.format(
+                        "perf.warmupFor: '%s' gives no non-negative iteration count", pair));
+            }
+            if (warmups.put(method, iterations) != null) {
+                throw new IllegalArgumentException(String.format("perf.warmupFor: %s is named twice", method));
+            }
+        }
+        return warmups;
     }
 
     /// Total record count across the given Parquet files, read from their footers.

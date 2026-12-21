@@ -24,7 +24,7 @@ per contender its benchmark, script, series file and whether its series is new.
 otava.yaml is written again from every series file, one Otava test per file.
 
 A contender's epoch hashes what it measures: its script's preset and the iteration counts
-every preset shares, its benchmark method's source and a digest of each piece of the
+every preset shares, the warmup its script gives it alone (BENCH_REGRESSION_WARMUP_FOR) if any, its benchmark method's source and a digest of each piece of the
 benchmarks' own code the method reaches (benchcode.py), its parameters and the files it reads,
 each by name and size to three significant figures, as the benchmark declares them in its
 meta sidecar (`fixture`, or `fixture.<contender>` for a contender that reads other files). A machine epoch hashes the manifest's description of the
@@ -80,6 +80,13 @@ def shell_value(script, name):
     with open(script) as f:
         m = re.search(r"^{}='([^']*)'".format(name), f.read(), re.M)
     return m.group(1) if m else ""
+
+
+def warmup_for(script):
+    """{method: warmup iterations} of the contenders script `run-<script>.sh` warms up for a count
+    of their own (its BENCH_REGRESSION_WARMUP_FOR)."""
+    spec = shell_value("run-{}.sh".format(script), "BENCH_REGRESSION_WARMUP_FOR")
+    return {method: int(count) for method, count in (pair.split("=", 1) for pair in spec.split())}
 
 
 def common_preset():
@@ -209,6 +216,10 @@ def summarise(out, version):
         definition = {"script": script, "preset": shell_value("run-{}.sh".format(script), "BENCH_REGRESSION_PRESET"),
                       "common": common, "method": method_source(cls, method), "params": params,
                       "fixture": fixture, "code": benchcode.code_of(sources, cls, method)}
+        # Only a contender with a warmup of its own hashes it, so the others keep their epoch.
+        own_warmup = warmup_for(script).get(method)
+        if own_warmup is not None:
+            definition["warmup"] = own_warmup
         by_fork = {}
         for r in rows:
             by_fork.setdefault(r["fork"], []).append(r["score"])

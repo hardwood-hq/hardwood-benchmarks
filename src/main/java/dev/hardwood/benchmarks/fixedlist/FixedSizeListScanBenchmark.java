@@ -30,7 +30,6 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.results.RunResult;
-import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
@@ -470,7 +469,7 @@ public class FixedSizeListScanBenchmark {
                 }
             }
         }
-        java.util.Collection<RunResult> results = new Runner(opts.build()).run();
+        java.util.Collection<RunResult> results = BenchReport.run(opts, FixedSizeListScanBenchmark.class);
         // ms/op per (contender, k); the k is folded into the contender label as
         // `columnFast[768]`, which make-fixedlist-chart.py pivots into the
         // speedup-vs-k curve.

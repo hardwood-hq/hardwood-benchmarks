@@ -40,7 +40,6 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.results.RunResult;
-import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.RunnerException;
 import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
@@ -884,7 +883,7 @@ public class NestedScanBenchmark {
                 }
             }
         }
-        return new Runner(opts.build()).run();
+        return BenchReport.run(opts, benchmark);
     }
 
     /// Records the dataset `results` of `benchmark` read in the meta sidecar and its throughput.

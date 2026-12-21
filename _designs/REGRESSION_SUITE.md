@@ -80,7 +80,7 @@ A series is identified by its contender, its **epoch** and its **machine epoch**
 either:
 
 - A contender's epoch hashes what it measures: its script's preset, the iteration counts
-  every preset shares, its benchmark method's source and the benchmarks' own code the method
+  every preset shares, the warmup its script gives it alone if any, its benchmark method's source and the benchmarks' own code the method
   reaches, its parameters and the files it reads, each by name and size to three significant
   figures. The reached code (`charts/benchcode.py`) is every method the method calls by name,
   in its own class or another (`Scans.hardwoodFiltered(...)`); every field and constant it
@@ -148,7 +148,11 @@ time are alike: each script's reduced sizes and contender subset, its warmup, th
 iterations and forks every preset shares, a fixed heap and collector in every benchmark JVM,
 `RegressionProfiler` in every fork, and one pass on all cores. A script's warmup is as long as
 its contenders took to settle on a 1.50 GHz Intel N300, the slowest machine the suite runs on;
-being time-based, it covers more operations on a faster one. Pinned to one core, the JIT, the
+being time-based, it covers more operations on a faster one. A contender that takes longer
+than the rest of its script gets a warmup of its own (`BENCH_REGRESSION_WARMUP_FOR`), so the
+others are not warmed up for it: `BenchReport.run` times each such contender in a JMH run of
+its own, in the same JVM as the rest. That warmup is part of the contender's epoch, and of no
+other contender's. Pinned to one core, the JIT, the
 collector and the reader's workers would share the core and a contender would settle far
 later, so a preset runs on all cores. Passing a flag the preset sets is an error. A preset
 times Hardwood's contenders only: the suite compares Hardwood with itself.

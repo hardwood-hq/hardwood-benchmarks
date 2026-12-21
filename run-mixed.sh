@@ -9,6 +9,7 @@ source ./bench-common.sh
 
 BENCH_PACKAGE='mixed'
 BENCH_REGRESSION_PRESET='--warmup 10'
+BENCH_REGRESSION_WARMUP_FOR='hardwoodColumnIdCity=18 hardwoodColumnIdCityFiltered=18'
 BENCH_REGRESSION_INCLUDE='hardwood(Row|Column)Id(City|Tags)'
 BENCH_FLAGS=''
 BENCH_USAGE="Mixed read benchmark, regression-only (one generated file of 2M rows, uncompressed,
@@ -18,7 +19,8 @@ holding each row's address.city as a top-level column).
 
 Usage: ./run-mixed.sh [options]
 $BENCH_COMMON_USAGE
-Regression preset (--regression): --warmup 10; contenders matching
+Regression preset (--regression): --warmup 10, hardwoodColumnIdCity and
+hardwoodColumnIdCityFiltered 18; contenders matching
 hardwood(Row|Column)Id(City|Tags), the eight two-column reads; the baselines and
 hardwoodRowIdCode, references for comparisons within one version, run outside it
 

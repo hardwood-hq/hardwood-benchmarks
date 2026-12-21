@@ -26,7 +26,6 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.results.RunResult;
-import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
@@ -208,7 +207,7 @@ public class TimeWindowBenchmark {
                 }
             }
         }
-        Collection<RunResult> results = new Runner(opts.build()).run();
+        Collection<RunResult> results = BenchReport.run(opts, TimeWindowBenchmark.class);
         BenchReport.appendMsPerOpTsv(results, TimeWindowBenchmark.class);
     }
 }
