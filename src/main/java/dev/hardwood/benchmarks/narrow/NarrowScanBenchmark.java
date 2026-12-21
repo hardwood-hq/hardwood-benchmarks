@@ -34,7 +34,6 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
-import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
@@ -249,7 +248,7 @@ public class NarrowScanBenchmark {
         BenchReport.fixture(files.toArray(Path[]::new));
         BenchReport.writeRunParams(rows, bytes, start + "–" + end);
 
-        java.util.Collection<org.openjdk.jmh.results.RunResult> results = new Runner(opts.build()).run();
+        java.util.Collection<org.openjdk.jmh.results.RunResult> results = BenchReport.run(opts, NarrowScanBenchmark.class);
 
         BenchReport.printFullScanThroughput(results, NarrowScanBenchmark.class, rows, bytes);
         BenchReport.appendThroughputTsv(results, NarrowScanBenchmark.class, rows, bytes);

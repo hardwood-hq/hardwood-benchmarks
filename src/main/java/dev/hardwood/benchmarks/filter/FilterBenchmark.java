@@ -27,7 +27,6 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
-import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
@@ -220,7 +219,7 @@ public class FilterBenchmark {
                 }
             }
         }
-        java.util.Collection<org.openjdk.jmh.results.RunResult> results = new Runner(opts.build()).run();
+        java.util.Collection<org.openjdk.jmh.results.RunResult> results = BenchReport.run(opts, FilterBenchmark.class);
         BenchReport.appendMsPerOpTsv(results, FilterBenchmark.class);
     }
 }

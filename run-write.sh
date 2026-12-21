@@ -10,6 +10,7 @@ source ./bench-common.sh
 
 BENCH_PACKAGE='write'
 BENCH_REGRESSION_PRESET='--rows 500000 --codec ZSTD --warmup 12'
+BENCH_REGRESSION_WARMUP_FOR='hardwoodRow=15'
 BENCH_REGRESSION_INCLUDE='hardwood'
 BENCH_QUICK_INCLUDE='hardwoodColumnar'
 BENCH_FLAGS='--rows perf.rows
@@ -22,7 +23,8 @@ Usage: ./run-write.sh [options]
                         always its last 1,000,000 rows
   --codec VALUE         restrict to one codec: SNAPPY | ZSTD (default: both)
 $BENCH_COMMON_USAGE
-Regression preset (--regression): --rows 500000 --codec ZSTD --warmup 12; contenders matching hardwood
+Regression preset (--regression): --rows 500000 --codec ZSTD --warmup 12, hardwoodRow 15;
+contenders matching hardwood
 Quick profile (run-regression.sh --profile quick): contenders matching hardwoodColumnar
 
 Every contender is Hardwood. Before timing, each API's file is read back and checked column

@@ -215,7 +215,9 @@ bench_exit() {
 bench_apply_regression_preset() {
   # The iteration counts and forks every benchmark shares, unless the script's own preset sets
   # one: each script warms its contenders for as long as they took to settle on an Intel N300
-  # at 1.50 GHz. Three forks show a JIT decision that differs between JVMs instead of averaging
+  # at 1.50 GHz, and a contender that takes longer than the script's others warms up for the
+  # count its script's BENCH_REGRESSION_WARMUP_FOR gives it (`method=iterations ...`, run as a
+  # JMH run of its own by BenchReport.run), so the others are not warmed for it. Three forks show a JIT decision that differs between JVMs instead of averaging
   # it away. The `quick` profile (run-regression.sh --profile quick) adds the script's
   # BENCH_QUICK_PRESET, times its BENCH_QUICK_INCLUDE contenders only, or all of a script
   # without any, and runs one fork: the same measurement of each contender, without the check
@@ -258,11 +260,15 @@ bench_apply_regression_preset() {
   [[ "${BENCH_PROFILE:-}" == quick ]] && include="${BENCH_QUICK_INCLUDE:-$include}"
   for a in "${ARGS[@]+"${ARGS[@]}"}"; do
     case "$a" in
-      -Dperf.include=*|-Dperf.prof=*)
-        echo "--regression fixes the contenders and profiler; drop --include, --prof or --regression" >&2
+      -Dperf.include=*|-Dperf.prof=*|-Dperf.warmupFor=*)
+        echo "--regression fixes the contenders, their warmup and the profiler; drop --include, --prof, -Dperf.warmupFor or --regression" >&2
         exit 2 ;;
     esac
   done
+  # A smoke run warms nothing up, a contender with a warmup of its own included.
+  if [[ -n "${BENCH_REGRESSION_WARMUP_FOR:-}" && -z "${BENCH_SMOKE:-}" ]]; then
+    ARGS+=("-Dperf.warmupFor=$BENCH_REGRESSION_WARMUP_FOR")
+  fi
   # Each fork records what RegressionProfiler measures besides time; bench_run names its file
   # and fixes the benchmark JVMs' heap.
   ARGS+=("-Dperf.prof=dev.hardwood.benchmarks.RegressionProfiler")
