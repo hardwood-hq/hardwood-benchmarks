@@ -38,6 +38,7 @@ does not decide the kind: `run-fixedlist.sh` is Hardwood-only and published.
 | `run-nested.sh` | published | Full record read of deeply nested struct / list / map | Overture Maps places; ZSTD | Hardwood row (typed and generic) and columnar; `AvroParquetReader` | built |
 | `run-fixedlist.sh` | published | `LIST<float32>` fast path on and off across vector lengths | generated; UNCOMPRESSED by default, `-Dperf.compression` | Hardwood column and row, fast path and baseline; flat floor | built |
 | `run-window.sh` | regression-only | `event_time >= T` for the most recent 5 / 25 / 75 % of the time range: pruned row groups, one straddling the boundary, and row groups proven fully matching, whose `event_time` is not read (#1274) | generated event file, time-sorted, 16 MB row groups; SNAPPY | Hardwood columnar and row, each filtered and unfiltered | built |
+| `run-scattered.sh` | regression-only | A filter over three uniform random columns, two of them outside the projection, that keeps about 1.9 % of the rows, spread over every page: nothing is pruned, and what the read costs beyond decoding is evaluating the filter, compacting the kept rows and the batch arrays (hardwood#2255) | generated event file, 10M rows, 16 MB row groups; SNAPPY | Hardwood column readers | built |
 | `run-dictfilter.sh` | regression-only | `url IN (5 values)` over a dictionary-encoded column of 1,000 distinct URLs of about 40 bytes, reading each match with `getString`: the predicate is decided once per dictionary entry, and the matches resolve through the entry ids without byte views (#859) | generated, 5M rows; SNAPPY | Hardwood row reader | built |
 | `run-nested-columns.sh` | regression-only | Nested decoding of the whole Overture file through the column readers, which over the whole file are bound by decoding rather than per-read setup or the consumer | Overture Maps places, `run-nested.sh`'s file; ZSTD | Hardwood column readers | built |
 | `run-narrow.sh` | regression-only | Three numeric columns of one taxi month, one row group of 10.9M rows with about 15 pages per column: how far the reader decodes ahead of the batch it hands out sets its throughput | NYC taxi 2016-01; GZIP | Hardwood column and row readers | built |
@@ -127,6 +128,7 @@ suite](REGRESSION_SUITE.md) describes how they are measured, recorded and analys
 | | | `hardwoodRowReader` | pruning and row matching in the row reader | `selective` |
 | `run-window.sh` | `last25pct` | `hardwoodColumnFiltered` | pruned row groups, the one straddling the bound, and row groups proven to match whose filter column is not read | |
 | | | `hardwoodRowFiltered` | the same through the row reader | |
+| `run-scattered.sh` | fixed | `hardwoodColumns` | an undecided filter over several columns, two of them read for the filter alone, compacting few kept rows out of every batch | |
 | `run-dictfilter.sh` | fixed | `hardwoodRowIn` | membership decided once per dictionary entry | yes |
 | | | `hardwoodRowLtWide` | an ordering decided per entry of a large dictionary | |
 | `run-bloom.sh` | 8M rows, absent-key probe | `hardwoodBloom` | bloom-filter pruning of a point lookup | |
@@ -182,6 +184,7 @@ measured in either place.
 | Full scan, flat | `run-flat.sh` | `FlatPerformanceTest` | — |
 | Full record read, nested | `run-nested.sh` | `NestedPerformanceTest`, `NestedListReadBenchmark`, `NestedLogicalTypeReadBenchmark` | — |
 | Predicate pushdown, statistics and page index | `run-filter.sh`, `run-window.sh` | `PageFilterBenchmarkTest` | — |
+| Row filtering that statistics cannot decide | `run-scattered.sh`, column readers, 1.9 % kept; `run-dictfilter.sh`, row reader over a dictionary-encoded column, 0.5 and 2 % kept; `run-mixed.sh`, half the rows kept | `RecordFilterMicroBenchmark` | — |
 | Bloom-filter point lookup | `run-bloom.sh`; over S3, `run-s3.sh` | — | — |
 | Fixed-size-list fast path | `run-fixedlist.sh` | `FixedSizeListDecodeBenchmark` | — |
 | Column count, wide schemas | `run-wide.sh`, a read of every column of 10,000 | `WideSchemaMetadataBenchmark`, metadata only | — |

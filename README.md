@@ -36,6 +36,7 @@ first with `./mvnw -pl core -am install -Dquick`.
 | `run-narrow.sh` | regression-only | A long read of three columns |
 | `run-wide.sh` | regression-only | Every column of a 10,000-column file |
 | `run-window.sh` | regression-only | A time-window predicate over a sorted event log |
+| `run-scattered.sh` | regression-only | A filter over several columns whose matches lie in every page |
 | `run-dictfilter.sh` | regression-only | A string `IN` predicate over a dictionary-encoded column |
 | `run-binary.sh` | regression-only | `PLAIN` string columns |
 | `run-nullable.sh` | regression-only | Optional fixed-width columns with random nulls |
