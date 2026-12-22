@@ -23,6 +23,7 @@ Related documents:
 | [`run-narrow.sh`](#narrow-projection-scan--run-narrowsh) | regression-only | A long read of three columns keeping the decode pool busy |
 | [`run-wide.sh`](#wide-schema-scan--run-widesh) | regression-only | Per-column work a read repeats on every batch, multiplied by 10,000 columns |
 | [`run-window.sh`](#time-window--run-windowsh) | regression-only | Row groups before a time window skipped, fully matching ones not filtered row by row |
+| [`run-scattered.sh`](#scattered-filter--run-scatteredsh) | regression-only | A filter over three columns whose few matches lie in every page |
 | [`run-dictfilter.sh`](#dictionary-filter--run-dictfiltersh) | regression-only | A string `IN` predicate decided once per dictionary entry |
 | [`run-binary.sh`](#plain-binary-scan--run-binarysh) | regression-only | `PLAIN` string bytes from page to batch |
 | [`run-mixed.sh`](#mixed-read--run-mixedsh) | regression-only | A top-level column beside a struct's leaf or a list, by row and by column, filtered and not |
@@ -175,6 +176,16 @@ page without a dictionary, and both readers against parquet-java's low-level col
 one row group straddles it, and the row groups after it are proven fully matching, so
 Hardwood does not read `event_time` in them. Hardwood's column and row readers run filtered
 and unfiltered; the gate checks them against parquet-java.
+
+## Scattered filter — `run-scattered.sh`
+
+`SELECT event_time, amount WHERE amount >= 200 AND amount < 475 AND latency_ms < 250 AND
+category < 7` over a generated event log (10M rows, 16 MB row groups, SNAPPY), the shape of
+TPC-H Q6. The filter columns are uniform random, so about 1.9 % of the rows match and every page
+holds some: statistics rule nothing out, every row of the four columns is decoded and tested, and
+the kept rows are compacted out of every batch. `latency_ms` and `category` serve the filter alone.
+`hardwoodColumns` reads through one `ColumnReaders` and sums both projected columns. The gate
+checks the share of matching rows and that the read agrees with parquet-java.
 
 ## Dictionary filter — `run-dictfilter.sh`
 
