@@ -27,7 +27,8 @@ A contender's epoch hashes what it measures: its script's preset and the iterati
 every preset shares, the warmup its script gives it alone (BENCH_REGRESSION_WARMUP_FOR) if any, its benchmark method's source and a digest of each piece of the
 benchmarks' own code the method reaches (benchcode.py), its parameters and the files it reads,
 each by name and size to three significant figures, as the benchmark declares them in its
-meta sidecar (`fixture`, or `fixture.<contender>` for a contender that reads other files). A machine epoch hashes the manifest's description of the
+meta sidecar (`fixture`, or `fixture.<contender>` for a contender that reads other files), and the emulated
+endpoint it talks to, where its meta sidecar declares one (`endpoint`, `latencyMs`, `bandwidthKBps`). A machine epoch hashes the manifest's description of the
 machine and JVM, MACHINE_KEYS, the kernel left out. A new hash of either starts a new series,
 so that no series mixes two definitions or machines.
 
@@ -150,6 +151,11 @@ def script_of(cls, method, scripts):
     raise SystemExit("record-results: no script of {} times {}.{}".format(scripts, cls, method))
 
 
+# The meta keys that describe an emulated endpoint: the servers, their versions and cores, and
+# the latency and bandwidth it applies.
+ENDPOINT_KEYS = ("endpoint", "latencyMs", "bandwidthKBps")
+
+
 def meta(run, cls):
     fields = {}
     path = os.path.join(run, "bench-meta-{}.tsv".format(cls))
@@ -220,6 +226,10 @@ def summarise(out, version):
         own_warmup = warmup_for(script).get(method)
         if own_warmup is not None:
             definition["warmup"] = own_warmup
+        # Likewise the emulated endpoint a contender reads from or writes to, which only the S3
+        # benchmarks declare.
+        if "endpoint" in metas[cls]:
+            definition["endpoint"] = {key: metas[cls].get(key) for key in ENDPOINT_KEYS}
         by_fork = {}
         for r in rows:
             by_fork.setdefault(r["fork"], []).append(r["score"])

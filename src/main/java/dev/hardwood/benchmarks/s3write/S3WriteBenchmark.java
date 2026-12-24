@@ -298,7 +298,8 @@ public class S3WriteBenchmark {
         BenchReport.writeMeta("rows", Long.toString(ROWS), "bytes.hardwood", Long.toString(sizes[0]),
                 "bytes.parquetJava", Long.toString(sizes[1]), "partBytes", Integer.toString(PART_SIZE),
                 "latencyMs", System.getProperty("perf.s3.latencyMs", "?"),
-                "bandwidthKBps", System.getProperty("perf.s3.bandwidthKBps", "?"));
+                "bandwidthKBps", System.getProperty("perf.s3.bandwidthKBps", "?"),
+                "endpoint", System.getProperty("perf.s3.server", "?"));
         ChainedOptionsBuilder opts = new OptionsBuilder()
                 .include(BenchReport.includePattern(S3WriteBenchmark.class))
                 .warmupIterations(Integer.getInteger("perf.warmup", 2))

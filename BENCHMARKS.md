@@ -312,9 +312,9 @@ writes larger files shows there even where the time does not move. Needs Hardwoo
 
 ## S3 reads — `run-s3.sh`
 
-Hardwood's column reader against S3Proxy behind Toxiproxy on the loopback interface, which
-adds 30 ms first-byte latency and caps each connection at 80 MB/s (`S3_LATENCY_MS`,
-`S3_BANDWIDTH_KBPS`):
+Hardwood's column reader against Caddy, a static file server, behind Toxiproxy on the loopback
+interface, which adds 30 ms first-byte latency and caps each connection at 80 MB/s
+(`S3_LATENCY_MS`, `S3_BANDWIDTH_KBPS`):
 
 | Contender | Read |
 | --- | --- |
@@ -358,15 +358,20 @@ includes it. The gate compares the row count with the manifest and a sum per col
 local read's, exactly.
 
 **The endpoint.** `./s3-env.sh start | stop | status` runs it, downloaded into
-`target/s3-env/` on first use and pinned to one core where `taskset` exists (`S3_ENV_CPU`,
-default the last core). `run-s3.sh` starts the endpoint when it is not running and stops it
+`target/s3-env/` on first use and pinned to two cores where `taskset` exists (`S3_ENV_CPUS`,
+default the last two online cores); the benchmark runs on the other cores. A read sends nothing
+but signed GETs of a byte range or a suffix range to path-style URLs, which Caddy serves from
+`target/s3-env/data/` as HTTP range requests, ignoring the signature. Caddy has no JIT, so the
+endpoint is as fast in a run's first fork as in its last; the benchmark records the servers,
+their versions and core count in its meta sidecar (`endpoint`), and a change to them starts
+new epochs. `run-s3.sh` starts the endpoint when it is not running and stops it
 afterwards; an endpoint already running with other settings is an error.
 
 ## S3 writes — `run-s3-write.sh`
 
 4M flat, taxi-shaped records (the fixture of `run-write.sh`, about 52 MB under ZSTD) written
 through the endpoint's write port, 18082, which adds the 30 ms latency to each response and
-caps the bandwidth of each connection's uploads at 80 MB/s. Behind it is a second S3Proxy
+caps the bandwidth of each connection's uploads at 80 MB/s. Behind it is S3Proxy
 holding objects in memory, so completing a multipart upload costs no on-disk copy of the
 object, which S3 does not pay either:
 
@@ -394,7 +399,7 @@ a local file and to the write port, ZSTD, with the fixture file's row-group size
 - PyArrow runs at its default ZSTD level (1) and at level 3, and writes the page index and
   page checksums, as the Java writers do. It uploads in parts of its own fixed size, in the
   background.
-- DuckDB runs on one thread and on all but the endpoint's core, with 8 MB upload parts (from
+- DuckDB runs on one thread and on all but the endpoint's cores, with 8 MB upload parts (from
   its default of about 80 MB, which would send this file as one part after encoding ends).
 
 Every output is read back and compared with the source table; the script prints each

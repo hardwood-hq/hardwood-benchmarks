@@ -7,19 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# As in run-s3.sh: the endpoint runs on one core, the benchmark on the others.
+# As in run-s3.sh: the endpoint runs on two cores, the benchmark on the others.
 if [[ -z "${BENCH_S3_AFFINITY:-}" ]] && command -v taskset > /dev/null 2>&1; then
   if [[ -z "${BENCH_S3_CPUS:-}" ]]; then
-    env_cpu="$(./s3-env.sh cpu)"
-    for (( c = 0; c < $(nproc --all); c++ )); do
-      if (( c != env_cpu )); then
-        BENCH_S3_CPUS="${BENCH_S3_CPUS:+$BENCH_S3_CPUS,}$c"
-      fi
-    done
-    if [[ -z "${BENCH_S3_CPUS:-}" ]]; then
-      echo "run-s3-write.sh needs a core for the benchmark besides the endpoint's (core $env_cpu)" >&2
-      exit 2
-    fi
+    BENCH_S3_CPUS="$(./s3-env.sh bench-cpus)"
   fi
   export BENCH_S3_AFFINITY="$BENCH_S3_CPUS"
   exec taskset -c "$BENCH_S3_AFFINITY" "$PWD/${0##*/}" "$@"
@@ -67,7 +58,8 @@ if [[ "$latency" != "${S3_LATENCY_MS:-30}" || "$bandwidth" != "${S3_BANDWIDTH_KB
     "${S3_LATENCY_MS:-30} ms and ${S3_BANDWIDTH_KBPS:-81920} KB/s; run ./s3-env.sh stop first" >&2
   exit 2
 fi
-ARGS+=("-Dperf.s3.endpoint=http://127.0.0.1:18082" "-Dperf.s3.latencyMs=$latency" "-Dperf.s3.bandwidthKBps=$bandwidth")
+ARGS+=("-Dperf.s3.endpoint=http://127.0.0.1:18082" "-Dperf.s3.latencyMs=$latency" "-Dperf.s3.bandwidthKBps=$bandwidth"
+       "-Dperf.s3.server=$(./s3-env.sh describe s3-write)")
 bench_build
 bench_run dev.hardwood.benchmarks.s3write.S3WriteBenchmark
 bench_epilogue
