@@ -468,7 +468,7 @@ public class S3ScanBenchmark {
         return keys;
     }
 
-    /// Links (or copies) a fixture into the bucket directory the filesystem-backed S3Proxy serves.
+    /// Links (or copies) a fixture into the bucket directory the read endpoint serves.
     private static void publish(Path file, Path bucketDir) throws IOException {
         publish(file, bucketDir, file.getFileName().toString());
     }
@@ -750,7 +750,8 @@ public class S3ScanBenchmark {
                 "wide.indexRegionBytes", Long.toString(wideLayout.regionBytes()),
                 "wide.neededIndexBytes", Long.toString(wideLayout.neededBytes()),
                 "latencyMs", System.getProperty("perf.s3.latencyMs", "?"),
-                "bandwidthKBps", System.getProperty("perf.s3.bandwidthKBps", "?")));
+                "bandwidthKBps", System.getProperty("perf.s3.bandwidthKBps", "?"),
+                "endpoint", System.getProperty("perf.s3.server", "?")));
         meta.addAll(smallFilesMeta);
         BenchReport.fixture(months.get(0));
         BenchReport.fixture("hardwoodFilteredScan", FILTER_FILE);

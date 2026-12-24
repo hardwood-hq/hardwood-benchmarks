@@ -38,11 +38,7 @@ export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALI
 
 pin=()
 if command -v taskset > /dev/null 2>&1; then
-  env_cpu="$(./s3-env.sh cpu)"
-  cpus=""
-  for (( c = 0; c < $(nproc --all); c++ )); do
-    (( c != env_cpu )) && cpus="${cpus:+$cpus,}$c"
-  done
+  cpus="$(./s3-env.sh bench-cpus)"
   pin=(taskset -c "$cpus")
 fi
 "${pin[@]+"${pin[@]}"}" "$VENV/bin/python" python/s3_write_compare.py

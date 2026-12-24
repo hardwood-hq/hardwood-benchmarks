@@ -146,7 +146,7 @@ the job voids the night.
 1. Install a JDK 25 that a login shell finds, Python 3.14 as `python3` or `python3.14` (for Otava,
    which the job installs at the versions `python/requirements-otava.txt` pins; the other
    steps need Python 3.10 or later as `python3`), git and Maven's
-   prerequisites. The S3 scripts download s3proxy themselves.
+   prerequisites. The S3 scripts download S3Proxy, Caddy and Toxiproxy themselves.
 2. Name the machine: lower-case letters, digits and dashes, in
    `/etc/hardwood-benchmarks/machine`. The name is the machine's directory in
    [hardwood-benchmark-results](https://github.com/hardwood-hq/hardwood-benchmark-results) and

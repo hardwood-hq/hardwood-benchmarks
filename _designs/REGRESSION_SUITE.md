@@ -100,6 +100,11 @@ either:
   A contender whose input is generated in memory declares none. The size is
   rounded because the version that writes a generated fixture leaves its name in the file's
   metadata, which changes the size by a few hundred bytes without changing the data.
+  A benchmark that talks to the emulated S3 endpoint declares that endpoint in its meta
+  sidecar (`endpoint`), and each of its contenders hashes it: the servers behind the port and
+  their versions, the number of cores they are pinned to, and the latency and bandwidth the
+  endpoint applies. The endpoint runs outside the
+  benchmark's JVM, so none of the benchmark's code changes when it does.
 - A machine epoch hashes the machine and JVM a run's manifest describes: CPU, core count,
   microcode, the JDK build, the JVM's heap and collector flags, governor, clock and turbo
   (Intel's `no_turbo`, or the boost switch of the other drivers).

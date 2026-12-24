@@ -6,21 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# The S3 endpoint runs on one core (s3-env.sh, S3_ENV_CPU, default the last one); the benchmark
+# The S3 endpoint runs on two cores (s3-env.sh, S3_ENV_CPUS, default the last two); the benchmark
 # runs on the others, so serving requests does not compete with reading them. The re-exec names
 # the script from the directory changed into above, since a relative $0 no longer resolves.
 if [[ -z "${BENCH_S3_AFFINITY:-}" ]] && command -v taskset > /dev/null 2>&1; then
   if [[ -z "${BENCH_S3_CPUS:-}" ]]; then
-    env_cpu="$(./s3-env.sh cpu)"
-    for (( c = 0; c < $(nproc --all); c++ )); do
-      if (( c != env_cpu )); then
-        BENCH_S3_CPUS="${BENCH_S3_CPUS:+$BENCH_S3_CPUS,}$c"
-      fi
-    done
-    if [[ -z "${BENCH_S3_CPUS:-}" ]]; then
-      echo "run-s3.sh needs a core for the benchmark besides the endpoint's (core $env_cpu)" >&2
-      exit 2
-    fi
+    BENCH_S3_CPUS="$(./s3-env.sh bench-cpus)"
   fi
   export BENCH_S3_AFFINITY="$BENCH_S3_CPUS"
   exec taskset -c "$BENCH_S3_AFFINITY" "$PWD/${0##*/}" "$@"
@@ -37,7 +28,7 @@ BENCH_REGRESSION_PRESET='--warmup 12'
 # hardwoodManySmallFiles stays out: one read of it takes about 8 s at 30 ms, longer than another
 # contender's whole preset.
 BENCH_REGRESSION_INCLUDE='hardwoodProjectedScan|hardwoodWideFilteredScan|hardwoodLargeBloomLookup|hardwoodFixedSizeBloomLookup|hardwoodMultiFileScan|hardwoodRemoteBesideWideRemote'
-# Every contender is Hardwood, and the benchmark already runs on all but the endpoint's core.
+# Every contender is Hardwood, and the benchmark already runs on all but the endpoint's cores.
 BENCH_SINGLE_CORE=0
 BENCH_FLAGS=''
 BENCH_USAGE="S3 read benchmark, regression-only (column reader over an emulated object store).
@@ -53,7 +44,7 @@ the read beside a wide one, nor hardwoodManySmallFiles, whose single read takes 
 another contender's whole preset (--include hardwoodManySmallFiles times it); the dataset has
 one size
 
-The endpoint is S3Proxy behind Toxiproxy, started by ./s3-env.sh unless already running
+The endpoint is Caddy, a static file server, behind Toxiproxy, started by ./s3-env.sh unless already running
 (S3_LATENCY_MS, default 30; S3_BANDWIDTH_KBPS, default 81920 per connection). A running
 endpoint with other settings is an error. Before
 timing, each read is checked against the local file, and its request and byte counts
@@ -95,6 +86,7 @@ if [[ "$latency" != "${S3_LATENCY_MS:-30}" || "$bandwidth" != "${S3_BANDWIDTH_KB
   exit 2
 fi
 ARGS+=("-Dperf.s3.endpoint=http://127.0.0.1:18081" "-Dperf.s3.dataDir=$PWD/target/s3-env/data"
+       "-Dperf.s3.server=$(./s3-env.sh describe s3)"
        "-Dperf.s3.latencyMs=$latency" "-Dperf.s3.bandwidthKBps=$bandwidth")
 bench_build
 bench_run dev.hardwood.benchmarks.s3.S3ScanBenchmark
