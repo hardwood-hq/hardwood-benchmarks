@@ -67,7 +67,12 @@ if ! git -C "$TREE" rev-parse --git-dir > /dev/null 2>&1 \
   git -C "$CLONE" worktree prune
   git -C "$CLONE" worktree add -q --force --detach "$TREE" "$COMMIT"
 fi
-git -C "$TREE" checkout -q --force --detach "$COMMIT"
+# A checkout killed half-way leaves a lock behind, on which every later one fails: start over.
+if ! git -C "$TREE" checkout -q --force --detach "$COMMIT"; then
+  rm -rf "$TREE"
+  git -C "$CLONE" worktree prune
+  git -C "$CLONE" worktree add -q --force --detach "$TREE" "$COMMIT"
+fi
 # Nothing of another commit's build stays: an older one fails on files it does not know. The
 # build that is not recorded fills the caches again.
 git -C "$TREE" clean -ffdxq

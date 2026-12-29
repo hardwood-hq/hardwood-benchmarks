@@ -109,6 +109,22 @@ class BuildRunTest(unittest.TestCase):
         self.assertEqual(list((self.root / "out").glob("**/bench-metrics-*")), [])
         self.assertFalse((self.root / "building").exists())
 
+    def test_a_lock_a_killed_checkout_left_does_not_stop_the_next_run(self):
+        self.assertEqual(self.run_build(self.version).returncode, 0)
+        lock, = [p / "index.lock" for p in (self.clone / ".git/worktrees").iterdir()]
+        lock.touch()
+        done = self.run_build(self.version)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_build_step_that_dies_unexpectedly_is_listed(self):
+        (self.checkout / "charts/buildtime.py").write_text(
+            (self.checkout / "charts/buildtime.py").read_text().replace("    fetched, aside =", "    raise OSError('disk full')\n    fetched, aside ="))
+        done = self.run_build(self.version)
+        self.assertEqual(done.returncode, 1)
+        log = self.root / "out" / self.version / "run-1/build.log"
+        self.assertEqual((self.root / "out/not-run.txt").read_text(),
+                         "  {}  build: not recorded, run-build.sh exited 1, see {}\n".format(self.version, log))
+
     def test_a_release_is_built_from_its_tag(self):
         self.git("tag", "v1.1.0.Final")
         done = self.run_build("1.1.0.Final")
@@ -121,6 +137,16 @@ class BuildRunTest(unittest.TestCase):
         self.assertEqual((self.root / "out/not-run.txt").read_text(),
                          "  1.2.0-SNAPSHOT  build: not recorded, 1.2.0-SNAPSHOT names no commit: it is neither a "
                          "release tag nor <version>-main<commit>-SNAPSHOT\n")
+
+
+class ContainersTest(unittest.TestCase):
+    def test_only_the_containers_the_build_left_are_removed(self):
+        removed = []
+        with patch.object(buildtime, "gone_within", side_effect=[False, True]), \
+                patch.object(buildtime, "test_containers", return_value={"mine", "other"}), \
+                patch.object(subprocess, "run", side_effect=lambda argv, **kwargs: removed.append(argv)):
+            buildtime.end_containers({"other"})
+        self.assertEqual(removed, [["podman", "rm", "--force", "--time", "0", "mine"]])
 
 
 class BuildAnalysisTest(unittest.TestCase):

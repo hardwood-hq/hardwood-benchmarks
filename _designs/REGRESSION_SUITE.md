@@ -235,7 +235,8 @@ machines with a container runtime for the tests, and has no gate, since a wrong 
 - One build that is not recorded fills the caches; three timed ones follow, each a fork of one
   measurement. Every build starts without build output, removed before the clock starts. Kept from
   build to build are the import sorter's cache, as a developer's checkout keeps it, and the clone of
-  parquet-testing the tests make, so that no timed build waits for GitHub. Nothing is kept from one
+  parquet-testing the tests make, so that no timed build waits for GitHub. The emulated S3 endpoint
+  is stopped before the builds. Nothing is kept from one
   commit to the next: a build can fail on files a later commit left.
 - It records wall time, the CPU time of Maven and the processes it waited for (test JVMs, not
   containers) and the number of tests in the reports. The number of tests is charted, not analysed:
@@ -372,8 +373,8 @@ epoch records, so a pinned and an unpinned run never share a series. While it
 measures, a watcher looks for JVMs outside the job's control group; one voids the night, which
 records nothing. The integration tests of Hardwood's build start S3Proxy in a Podman container,
 which has a control group of its own: while `run-build.sh` builds, and only then, a JVM in a
-container is let pass. The script waits for the containers to be gone after each build, so none
-runs beside a benchmark. A JVM that has ended before the watcher reads it is skipped, since the job's
+container is let pass. The script waits for the containers to be gone after each build, and removes
+those Testcontainers' reaper left, so none runs beside a benchmark or into the next night. A JVM that has ended before the watcher reads it is skipped, since the job's
 own forks and builds end all the time. A skipped or void night still writes a report saying
 why. These checks are what keeps a disturbed night out of the history; no pinned reference
 version is measured alongside.

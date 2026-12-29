@@ -16,12 +16,13 @@ Usage: ./nightly.sh [options]
                     night after night calibrates the false-alarm rate)
   --enqueue ITEM    add "VERSION-OR-COMMIT SCRIPT[,SCRIPT...]|all" to the backfill queue and
                     exit; queued items run after the night's own work while time remains,
-                    and record no contender whose series already holds a settled row of the commit
+                    and record no contender whose series already holds a settled row of the commit;
+                    all leaves out Hardwood's own build, which is queued by name: "COMMIT build"
   --backfill        work through the backfill queue only, without the deadline, and without
                     measuring the night's commit; the change points are analysed once the
                     queue is done
   --build           also time Hardwood's own build, tests included, on the night's commit
-                    (run-build.sh); needs a container runtime that Testcontainers finds. Its
+                    (run-build.sh), but not on what is queued; needs a container runtime that Testcontainers finds. Its
                     regressions open no issue
   --no-alert        record, analyse and run side by side, but open no issue: neither for a
                     regression nor for a failing night
