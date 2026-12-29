@@ -68,6 +68,10 @@
   /* --header is the sticky header's height, measured by the script: a target scrolled to lands below it. */
   h2 { scroll-margin-top: calc(var(--header, 120px) + 8px); }
   h2 { font-size: 16px; margin: 28px 0 8px; }
+  /* Hardwood's build and the benchmarks, where a machine records both. */
+  h2.section { font-size: 19px; margin-top: 24px; }
+  .row ~ h2.section { margin-top: 32px; border-top: 1px solid var(--grid); padding-top: 24px; }
+  h2.section + h2 { margin-top: 12px; }
   .meta { color: var(--muted); font-size: 12px; }
   .row { scroll-margin-top: calc(var(--header, 120px) + 8px); transition: box-shadow 0.4s; }
   .row.flash { box-shadow: 0 0 0 2px var(--chip); }
@@ -89,11 +93,14 @@
   .epochs span { margin-right: 16px; cursor: default; }
   .epochs b { font-weight: 400; }
   .charts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-  @media (max-width: 900px) { .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 520px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+  .charts.build { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .charts, .charts.build { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .charts, .charts.build { grid-template-columns: minmax(0, 1fr); } }
   .chart .title { font-size: 12px; color: var(--muted); }
   svg { width: 100%; height: auto; display: block; overflow: visible; }
   svg text { fill: var(--muted); font-size: 10px; }
+  /* Three charts to a row are scaled up more than five: their text stays near the others' size. */
+  @media (min-width: 901px) { .charts.build svg text { font-size: 7.5px; } }
   a { color: var(--line); }
 
   /* A superseded epoch is faded until it is hovered; hovering an epoch fades every other one in the row. */
@@ -188,7 +195,7 @@
         <dd>The largest heap in use right after a collection in an iteration: live data plus objects promoted and not yet reclaimed. It moves with when collections fall, by as much as 40 % between runs of one commit, so a step in it means more survives a young collection only where GC time moves with it. It is not analysed for change points.</dd>
         <dt>Caller share</dt>
         <dd>The CPU time of the thread calling the benchmark against wall time. Near 1, that thread never waits on Hardwood, and wall time misses decode changes that CPU time still shows.</dd>
-        <dt>HardwoodBuild</dt>
+        <dt>Build time</dt>
         <dd>Hardwood's own build, <code>./mvnw verify -DsplitCoreTests</code> on a checkout without build output, integration tests included. The whiskers on wall time run from the fastest of a night's builds to the slowest. CPU is that of Maven and the test JVMs. Tests counts the tests in the build's reports: a step in the time beside one in the tests comes from more tests. Its regressions open no issue.</dd>
         <dt>Change points</dt>
         <dd>Apache Otava finds them in wall time, CPU and allocation, from a 3, 5 and 1 % change up, and in a build's wall time and CPU from 5 %. Each marker shows the direction of the metric on its chart. Dashed markers indicate an overall regression at a commit measured only by backfills. Only overall regressions at nightly commits are eligible for regression alerts. Hover a line for the change in the history and, for a new regression, the change when both commits ran again side by side; click it to open its issue or, where it has none, the commits between the measured one before it and its own on GitHub. The latest run lists the change points it found, which can lie at commits measured nights before it; the panel gives their commit dates, and hovering a number the metrics that moved.</dd>
@@ -426,6 +433,9 @@ function chart(epochs, metric, unit, span, releases, changes) {
   svg.append(el("text", {x: W - R, y: H - 4, "text-anchor": "end"}, day(span[1])));
   return svg;
 }
+
+// The benchmark name of Hardwood's own build, as charts/buildtime.py records it.
+const BUILD = "HardwoodBuild";
 
 // How far the highest point in view lies above the lowest: a bar right of the plot from the
 // lowest point's height to the highest's, labelled with the difference as a percentage of the lowest.
@@ -1001,14 +1011,23 @@ async function build(history, machine) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   }
+  const isBuild = ([, epochs]) => epochs[0].benchmark === BUILD;
+  const sorted = [...groups.entries()].sort();
+  const title = (text, id, section) => {
+    const h = heading("h2", text, id);
+    h.id = id;
+    if (section) h.className = "section";
+    content.append(h);
+  };
   let benchmark = null;
-  for (const [key, epochs] of [...groups.entries()].sort()) {
+  // Hardwood's build comes first, in a section of its own.
+  for (const [key, epochs] of [...sorted.filter(isBuild), ...sorted.filter(g => !isBuild(g))]) {
     const [cls, contender] = key.split("\u0000");
     if (cls !== benchmark) {
+      if (benchmark === BUILD) title("Benchmarks", "benchmarks", true);
       benchmark = cls;
-      const h = heading("h2", cls.replace(/Benchmark$/, ""), cls);
-      h.id = cls;
-      content.append(h);
+      if (cls === BUILD) title("Build time", cls, true);
+      else title(cls.replace(/Benchmark$/, ""), cls);
     }
     const row = div("row");
     row.id = anchorOf(cls, contender);
@@ -1033,7 +1052,7 @@ async function build(history, machine) {
     }
     row.append(h);
     if (epochs.length > 1) row.append(legend(row, epochs));
-    const charts = div("charts");
+    const charts = div(cls === BUILD ? "charts build" : "charts");
     const files = new Set(epochs.map(e => e.file));
     const own = changes.filter(c => files.has(c.file) && !isNaN(c.t));
     for (const [metric, label, unit] of METRICS) {

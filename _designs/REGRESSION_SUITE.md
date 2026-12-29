@@ -414,7 +414,7 @@ backfills do not count) and its caller share (caller
 time against wall time, marked from 0.8, where wall time misses decode changes), what did not
 run, and the change points found that night. `index.html` reads `machines.json` and each machine's `history.json`, and charts every
 series of a machine epoch, picked by machine and epoch: per contender its wall time, CPU, allocation, heap-after-collection
-peak and caller share against commit time, unsettled rows hollow and off the line, an unstable contender marked, each run's
+peak and caller share against commit time (Hardwood's build, with its number of tests, in a section of its own above the benchmarks), unsettled rows hollow and off the line, an unstable contender marked, each run's
 forks as a whisker on wall time, change points marked, each linking to its issue or, without one, to its commits on GitHub, releases marked at the commit of the
 measured line each was cut from, whether or not they were measured (one whose fork point lies within a day of an earlier release's, such as a maintenance release, marks nothing of its own and is left out), and the newest epochs each in
 its own colour, superseded ones faded. The charts open on the last 60 days of commits, where the nights are, and show the last 7 or 30 days or every row on
