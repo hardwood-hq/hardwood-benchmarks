@@ -29,7 +29,8 @@ benchmarks' own code the method reaches (benchcode.py), its parameters and the f
 each by name and size to three significant figures, as the benchmark declares them in its
 meta sidecar (`fixture`, or `fixture.<contender>` for a contender that reads other files), and the emulated
 endpoint it talks to, where its meta sidecar declares one (`endpoint`, `latencyMs`, `bandwidthKBps`). A machine epoch hashes the manifest's description of the
-machine and JVM, MACHINE_KEYS, the kernel left out. A new hash of either starts a new series,
+machine and JVM, MACHINE_KEYS, the kernel left out. The epoch of Hardwood's own build (run-build.sh)
+hashes that script's preset alone: Hardwood's tests are what its series follows. A new hash of either starts a new series,
 so that no series mixes two definitions or machines.
 
 Before recording, every machine epoch already in DIR is hashed again under MACHINE_KEYS, and a
@@ -51,12 +52,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import benchcode  # noqa: E402
+import buildtime  # noqa: E402
 import settling  # noqa: E402
 
 SCHEMA = 1
 COLUMNS = ["time", "commit", "version", "run", "schema", "verdict", "wall_ms", "wall_spread_pct",
-           "wall_forks_ms", "cpu_ms", "jit_ms", "gc_ms", "alloc_bytes", "live_bytes", "caller_ms"]
+           "wall_forks_ms", "cpu_ms", "jit_ms", "gc_ms", "alloc_bytes", "live_bytes", "caller_ms", "tests"]
 OTAVA_METRICS = {"wall_ms": -1, "cpu_ms": -1, "alloc_bytes": -1}
+BUILD_METRICS = {metric: -1 for metric in buildtime.MAGNITUDES}
 # The kernel is left out: Fedora ships one every few weeks, and a series that restarted with each
 # would rarely hold enough rows for Otava. Each run's manifest still records it, and a step a
 # kernel causes shows as a change point that the confirmation run, on one kernel, refutes.
@@ -217,11 +220,14 @@ def summarise(out, version):
     for (cls, contender), rows in sorted(records.items()):
         method = contender.split("[", 1)[0]
         params = sorted({json.dumps(r["params"], sort_keys=True) for r in rows})
-        script = script_of(cls, method, files.get("bench-metrics-{}.jsonl".format(cls), []))
-        fixture = fixture_of(metas[cls], cls, contender)
-        definition = {"script": script, "preset": shell_value("run-{}.sh".format(script), "BENCH_REGRESSION_PRESET"),
-                      "common": common, "method": method_source(cls, method), "params": params,
-                      "fixture": fixture, "code": benchcode.code_of(sources, cls, method)}
+        if cls == buildtime.BENCHMARK:
+            script = "build"
+            definition = {"script": script, "preset": shell_value("run-build.sh", "BENCH_REGRESSION_PRESET")}
+        else:
+            script = script_of(cls, method, files.get("bench-metrics-{}.jsonl".format(cls), []))
+            definition = {"script": script, "preset": shell_value("run-{}.sh".format(script), "BENCH_REGRESSION_PRESET"),
+                          "common": common, "method": method_source(cls, method), "params": params,
+                          "fixture": fixture_of(metas[cls], cls, contender), "code": benchcode.code_of(sources, cls, method)}
         # Only a contender with a warmup of its own hashes it, so the others keep their epoch.
         own_warmup = warmup_for(script).get(method)
         if own_warmup is not None:
@@ -244,7 +250,7 @@ def summarise(out, version):
             "wall_forks_ms": fork_means,
             "cpu_ms": median_of(rows, "cpuMs"), "jit_ms": median_of(rows, "jitMs"), "gc_ms": median_of(rows, "gcMs"),
             "alloc_bytes": median_of(rows, "allocBytes"), "live_bytes": max(live) if live else None,
-            "caller_ms": median_of(rows, "callerMs")})
+            "caller_ms": median_of(rows, "callerMs"), "tests": median_of(rows, "tests")})
     return {"manifest": manifest, "machine": machine, "machine_epoch": "m" + digest(machine), "runs": runs,
             "metas": metas, "contenders": contenders}
 
@@ -299,7 +305,7 @@ def main():
                "wall_forks_ms": ";".join(number(v) for v in c["wall_forks_ms"]),
                "cpu_ms": number(c["cpu_ms"]), "jit_ms": number(c["jit_ms"]), "gc_ms": number(c["gc_ms"]),
                "alloc_bytes": number(c["alloc_bytes"]), "live_bytes": number(c["live_bytes"]),
-               "caller_ms": number(c["caller_ms"])}
+               "caller_ms": number(c["caller_ms"]), "tests": number(c["tests"])}
         os.makedirs(series, exist_ok=True)
         new = not os.path.exists(base + ".csv") and not os.path.exists(base + ".unsettled.csv")
         add_row(base + (".unsettled.csv" if verdict else ".csv"), row)
@@ -416,7 +422,7 @@ def write_otava(results):
                   "    time_column: time",
                   "    attributes: [commit, version]",
                   "    metrics:"]
-        lines += ["      {}:".format(m) + "\n        direction: {}".format(d) for m, d in OTAVA_METRICS.items()]
+        lines += ["      {}:".format(m) + "\n        direction: {}".format(d) for m, d in (BUILD_METRICS if cls == buildtime.BENCHMARK else OTAVA_METRICS).items()]
     with open(os.path.join(results, "otava.yaml"), "w") as f:
         f.write("\n".join(lines) + "\n")
 

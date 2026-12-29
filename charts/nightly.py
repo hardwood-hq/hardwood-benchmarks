@@ -35,7 +35,7 @@ only the page, which `index` writes.
       page lists them in and opens on the first of; a new machine goes after them.
   nightly.py issues RESULTS --repo OWNER/NAME --token-file FILE
       Opens an issue for each regression and unstable contender not alerted yet, and records its
-      URL; a failure leaves the rest for the next night.
+      URL; one of a MUTED series is marked as found with alerts off instead. A failure leaves the rest for the next night.
   nightly.py mute RESULTS
       Marks each regression and unstable contender not alerted yet as found with alerts off.
   nightly.py health --machine NAME --date DATE --repo OWNER/NAME --token-file FILE (--failing REASON | --ok)
@@ -62,6 +62,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import buildtime  # noqa: E402
 import settling  # noqa: E402
 
 METRICS = {"wall_ms": "score", "cpu_ms": "cpuMs", "alloc_bytes": "allocBytes", "live_bytes": "liveBytes"}
@@ -72,6 +73,8 @@ CALLER_BOUND = 0.8
 # either side of it: CPU time
 # includes the JIT's, which moves more night to night than wall time; allocation hardly moves.
 MAGNITUDES = {"wall_ms": 0.03, "cpu_ms": 0.05, "alloc_bytes": 0.01}
+# Series whose regressions and unsettled nights open no issue: each is marked as found with alerts off.
+MUTED = {buildtime.BENCHMARK}
 # A contender whose rows have not settled for this many nights in a row is unstable: its rows
 # stay out of Otava, so it gets an issue of its own instead of falling silent.
 UNSTABLE_NIGHTS = 3
@@ -179,11 +182,20 @@ def unstable(args, machine, latest_run, night_runs, changes, found):
                             id="{}@unstable@{}".format(test, first["run"][:10])))
 
 
+def magnitudes_of(file):
+    """{metric: the smallest change Otava reports} of a series file: what is analysed of it."""
+    return buildtime.MAGNITUDES if file.split("/")[2] == buildtime.BENCHMARK else MAGNITUDES
+
+
 def otava(results, tests):
     """Collect metric changes by test and commit. Each metric has its own Otava threshold."""
     found = {}
-    names = list(tests)
-    for metric, magnitude in MAGNITUDES.items():
+    # Otava takes one threshold per call: the tests that share a metric's go together.
+    calls = {}
+    for test, file in tests.items():
+        for key in magnitudes_of(file).items():
+            calls.setdefault(key, []).append(test)
+    for (metric, magnitude), names in calls.items():
         for i in range(0, len(names), 50):
             # Reconcile the whole stored history, including points older than Otava's default year.
             batch = names[i:i + 50]
@@ -429,6 +441,8 @@ def number(value, unit):
             if abs(value) >= scale:
                 return "{:.1f} {}".format(value / scale, suffix)
         return "{:.0f} B".format(value)
+    if value >= 10000:
+        return "{:,.1f} s".format(value / 1000)
     return "{:,.3g} ms".format(value) if value < 100 else "{:,.0f} ms".format(value)
 
 
@@ -751,6 +765,10 @@ def issues(args):
     for c in changes:
         # No issue key yet: not alerted. An empty one: found while alerts were off (mute).
         if c["status"] not in ("regression", "unstable") or "issue" in c:
+            continue
+        if c["benchmark"] in MUTED:
+            c["issue"] = ""
+            save(os.path.join(args.results, "changes.json"), changes)
             continue
         if c["kind"] == "unstable":
             title, body = unstable_issue(c, base, name)

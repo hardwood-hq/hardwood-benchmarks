@@ -188,8 +188,10 @@
         <dd>The largest heap in use right after a collection in an iteration: live data plus objects promoted and not yet reclaimed. It moves with when collections fall, by as much as 40 % between runs of one commit, so a step in it means more survives a young collection only where GC time moves with it. It is not analysed for change points.</dd>
         <dt>Caller share</dt>
         <dd>The CPU time of the thread calling the benchmark against wall time. Near 1, that thread never waits on Hardwood, and wall time misses decode changes that CPU time still shows.</dd>
+        <dt>HardwoodBuild</dt>
+        <dd>Hardwood's own build, <code>./mvnw verify -DsplitCoreTests</code> on a checkout without build output, integration tests included. The whiskers on wall time run from the fastest of a night's builds to the slowest. CPU is that of Maven and the test JVMs. Tests counts the tests in the build's reports: a step in the time beside one in the tests comes from more tests. Its regressions open no issue.</dd>
         <dt>Change points</dt>
-        <dd>Apache Otava finds them in wall time, CPU and allocation, from a 3, 5 and 1 % change up. Each marker shows the direction of the metric on its chart. Dashed markers indicate an overall regression at a commit measured only by backfills. Only overall regressions at nightly commits are eligible for regression alerts. Hover a line for the change in the history and, for a new regression, the change when both commits ran again side by side; click it to open its issue or, where it has none, the commits between the measured one before it and its own on GitHub. The latest run lists the change points it found, which can lie at commits measured nights before it; the panel gives their commit dates, and hovering a number the metrics that moved.</dd>
+        <dd>Apache Otava finds them in wall time, CPU and allocation, from a 3, 5 and 1 % change up, and in a build's wall time and CPU from 5 %. Each marker shows the direction of the metric on its chart. Dashed markers indicate an overall regression at a commit measured only by backfills. Only overall regressions at nightly commits are eligible for regression alerts. Hover a line for the change in the history and, for a new regression, the change when both commits ran again side by side; click it to open its issue or, where it has none, the commits between the measured one before it and its own on GitHub. The latest run lists the change points it found, which can lie at commits measured nights before it; the panel gives their commit dates, and hovering a number the metrics that moved.</dd>
         <dt>Epochs</dt>
         <dd>A new epoch starts when what a contender measures changes, such as its preset. Each epoch has its own colour: the current one blue, superseded ones faded. Unsettled points stay off the line and out of the change-point analysis; a contender whose current epoch has not settled for 3 nights in a row is marked, and opens an issue.</dd>
         <dt>Time per run</dt>
@@ -205,7 +207,7 @@
 <div id="tip" role="tooltip"></div>
 <script>
 const METRICS = [["wall_ms", "Wall", "ms"], ["cpu_ms", "CPU", "ms"], ["alloc_bytes", "Allocated", "B"], ["live_bytes", "Heap after GC", "B"],
-  ["caller_share", "Caller share", "ratio"]];
+  ["caller_share", "Caller share", "ratio"], ["tests", "Tests", "count"]];
 const METRIC_LABELS = Object.fromEntries(METRICS.map(([metric, label]) => [metric, label]));
 const W = 280, H = 130, L = 46, R = 30, T = 14, B = 18;
 // Epoch colours by recency within a contender: the current epoch first. Older epochs past the last slot share grey.
@@ -233,6 +235,8 @@ async function csv(path) {
 
 function format(value, unit) {
   if (unit === "ratio") return value.toFixed(2);
+  if (unit === "count") return Math.round(value).toLocaleString();
+  if (unit === "ms" && value >= 10000) return (value / 1000).toFixed(1) + " s";
   if (unit === "B") {
     for (const [scale, suffix] of [[2 ** 30, "GiB"], [2 ** 20, "MiB"], [2 ** 10, "KiB"]]) {
       if (Math.abs(value) >= scale) return (value / scale).toFixed(value / scale < 10 ? 1 : 0) + " " + suffix;
@@ -1033,6 +1037,8 @@ async function build(history, machine) {
     const files = new Set(epochs.map(e => e.file));
     const own = changes.filter(c => files.has(c.file) && !isNaN(c.t));
     for (const [metric, label, unit] of METRICS) {
+      // A build has no allocation, heap or caller, and a benchmark no tests.
+      if (!epochs.some(e => e.rows.some(r => r[metric]))) continue;
       const box = div("chart");
       const d = {box, epochs, metric, unit, releases, changes: own.filter(c => metric !== "live_bytes" && metric in c.metrics)};
       box.append(div("title", label), chart(d.epochs, d.metric, d.unit, view || base(), d.releases, d.changes));

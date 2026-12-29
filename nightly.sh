@@ -20,6 +20,9 @@ Usage: ./nightly.sh [options]
   --backfill        work through the backfill queue only, without the deadline, and without
                     measuring the night's commit; the change points are analysed once the
                     queue is done
+  --build           also time Hardwood's own build, tests included, on the night's commit
+                    (run-build.sh); needs a container runtime that Testcontainers finds. Its
+                    regressions open no issue
   --no-alert        record, analyse and run side by side, but open no issue: neither for a
                     regression nor for a failing night
   --no-push         commit to the results checkout, but push nothing
@@ -73,6 +76,7 @@ ALERT=1
 PUSH=1
 PUSH_FAILED=""
 BACKFILL=""
+BUILD=""
 ENQUEUE=()
 while (( $# )); do
   case "$1" in
@@ -80,6 +84,7 @@ while (( $# )); do
     --commit) REF="${2:?--commit needs a value}"; shift 2 ;;
     --enqueue) ENQUEUE+=("${2:?--enqueue needs a value}"); shift 2 ;;
     --backfill) BACKFILL=1; shift ;;
+    --build) BUILD=1; shift ;;
     --no-alert) ALERT=""; shift ;;
     --no-push) PUSH=""; shift ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
@@ -98,6 +103,8 @@ fi
 # the job began, so that a night ends before the box is used by day.
 DEADLINE_MIN="${NIGHTLY_DEADLINE_MIN:-180}"
 HW="$HOME_DIR/hardwood"
+# The clone run-build.sh takes the commits it builds from.
+export HARDWOOD_CLONE="$HW"
 RESULTS="$HOME_DIR/hardwood-benchmark-results"
 DATE="$(date +%F)"
 RUN="$HOME_DIR/runs/$DATE-$(date +%H%M)"
@@ -240,7 +247,10 @@ restore() {
 trap restore EXIT
 
 # Any JVM outside this job's control group (another SSH session, another service) while the
-# job measures disturbs its numbers.
+# job measures disturbs its numbers. Podman gives each container a group of its own, those of the
+# tests of Hardwood's build included: while run-build.sh builds, which it shows by keeping the
+# file NIGHTLY_BUILDING names, a JVM in a container is the job's own.
+export NIGHTLY_BUILDING="$RUN/building"
 CGROUP="$(cat /proc/$$/cgroup)"
 (
   while sleep 15; do
@@ -251,6 +261,7 @@ CGROUP="$(cat /proc/$$/cgroup)"
       cmd="$( (tr '\0' ' ' < "/proc/$p/cmdline") 2>/dev/null | cut -c1-160)"
       [ -n "$cg" ] && [ -n "$cmd" ] || continue
       [ "$cg" = "$CGROUP" ] && continue
+      [[ "$cg" == *libpod* ]] && [ -e "$NIGHTLY_BUILDING" ] && continue
       echo "$(date +%T) $p $cmd" >> "$RUN/disturbed"
     done
   done
@@ -289,11 +300,12 @@ version_of() {
 # Measures version $1 with the scripts $2 (comma-separated, or all) into $RUN/$3 and records it;
 # returns 2, recording nothing, when another JVM ran meanwhile.
 measure() {
-  local v="$1" scripts="$2" name="$3" only=() backfill=()
+  local v="$1" scripts="$2" name="$3" only=() backfill=() build=()
   [ "$scripts" = all ] || only=(--only "$scripts")
   [[ "$name" == backfill-* ]] && backfill=(--backfill)
+  [ "$name" = night ] && [ -n "$BUILD" ] && build=(--build)
   log "measuring $v ($scripts)"
-  ( cd "$BENCH" && bash ./run-regression.sh --profile nightly "${only[@]}" --out "$RUN/$name" "$v" ) > "$RUN/$name.out" 2>&1
+  ( cd "$BENCH" && bash ./run-regression.sh --profile nightly "${only[@]}" "${build[@]}" --out "$RUN/$name" "$v" ) > "$RUN/$name.out" 2>&1
   log "measured $v: exit $?, $(tail -1 "$RUN/$name/progress.log" 2>/dev/null)"
   disturbed && return 2
   [ -s "$RUN/$name/manifest.json" ] || return 1

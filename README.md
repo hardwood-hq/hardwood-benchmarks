@@ -161,7 +161,8 @@ the job voids the night.
    `./nightly.sh --no-push --no-alert`, then read `~/nightly/runs/<date>-<time>/nightly.log`.
 6. Start it from a timer at 03:00, as a oneshot service with a login shell (cloud-boxes'
    `hardwood_nightly` role installs both, and writes the name). Keep `--no-alert` until a
-   week of nights shows the noise.
+   week of nights shows the noise. With `--build` it also times Hardwood's own build, which
+   needs a container runtime for the integration tests.
 
 Its first night finds no history, so it queues a backfill of every release from 1.0.0.Final,
 which runs after the night's own work while its window lasts, over several nights;
@@ -245,4 +246,5 @@ Each documents its options in `--help`.
 | `charts/against-history.py` | compares a run with the latest nightly results of its machine |
 | `run-s3-fetch-check.sh BASE HEAD` | checks a change to Hardwood's fetching on the S3 benchmark: exact request and byte counts, optionally timed |
 | `s3-env.sh start\|stop\|status` | runs the emulated S3 endpoint |
+| `run-build.sh` | times Hardwood's own build, tests included; `run-regression.sh --build` and `nightly.sh --build` run it |
 | `nightly.sh` | the nightly regression job |
