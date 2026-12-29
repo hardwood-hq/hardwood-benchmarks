@@ -125,8 +125,10 @@ fi
 
 # run-s3.sh starts the emulated S3 endpoint when it is not running and stops it again. Started
 # here instead, it serves every round of the run, and its startup is paid once.
+ENDPOINT_STARTED=""
 if [[ " ${SCRIPTS[*]} " == *" s3 "* && "$(./s3-env.sh status)" != running ]]; then
   ./s3-env.sh start
+  ENDPOINT_STARTED=1
   trap './s3-env.sh stop' EXIT
 fi
 
@@ -237,6 +239,10 @@ done
 # of them.
 gate_failed=()
 for s in "${SCRIPTS[@]}"; do
+  # A build runs without the endpoint beside it, as it does in a run without run-s3.sh.
+  if [ "$s" = build ] && [ -n "$ENDPOINT_STARTED" ]; then
+    ./s3-env.sh stop
+  fi
   # A build has no gate: it fails when a test does.
   if [ -z "$SMOKE" ] && [ "$PROFILE" != quick ] && [ "$s" != build ] && ! gate "$s" "${VERSIONS[${#VERSIONS[@]}-1]}"; then
     gate_failed+=("$s")
@@ -251,6 +257,10 @@ for s in "${SCRIPTS[@]}"; do
       t=$(date +%s)
       BENCH_LOG=0 BENCH_SMOKE="$SMOKE" BENCH_PROFILE="$PROFILE" ./run-"$s".sh --regression --hardwood-version "$v" > "$dest/$s.log" 2>&1
       rc=$?
+      # Whatever ended it, a build that did not finish is listed below.
+      if [ "$s" = build ] && (( rc != 0 )) && ! grep -q "^Not recorded: " "$dest/$s.log"; then
+        echo "Not recorded: run-build.sh exited $rc, see $dest/$s.log" >> "$dest/$s.log"
+      fi
       # Each benchmark class belongs to one script: its meta sidecar holds that script's
       # fixture, which recording keys a contender's series on.
       for f in target/bench-throughput-*.tsv target/bench-meta-*.tsv target/bench-metrics-*.jsonl; do

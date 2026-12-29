@@ -78,18 +78,41 @@ def container_jvms():
     return found
 
 
-def wait_for_containers():
-    deadline = time.monotonic() + CONTAINERS_GONE_S
+def test_containers():
+    """The IDs of Testcontainers' containers in Podman, stopped ones included."""
+    if shutil.which("podman") is None:
+        return set()
+    return set(subprocess.run(["podman", "ps", "-aq", "--filter", "label=org.testcontainers=true"], check=True,
+                              capture_output=True, text=True).stdout.split())
+
+
+def gone_within(seconds):
+    deadline = time.monotonic() + seconds
     while container_jvms():
         if time.monotonic() > deadline:
-            raise SystemExit("Not recorded: a container of the integration tests still runs {} s after the build".format(
-                CONTAINERS_GONE_S))
+            return False
         time.sleep(0.5)
+    return True
+
+
+def end_containers(others):
+    """Waits until the build's containers have ended, and removes those the reaper left; `others`
+    are the containers from before the build. A JVM left in one would void the night, keep the
+    clock pinned and have every later night skipped."""
+    if gone_within(CONTAINERS_GONE_S):
+        return
+    left = sorted(test_containers() - others)
+    print("removing the containers the tests left: {}".format(", ".join(left) or "none found"), flush=True)
+    if left:
+        subprocess.run(["podman", "rm", "--force", "--time", "0", *left], check=True, stdout=subprocess.DEVNULL)
+    if not gone_within(10):
+        raise SystemExit("Not recorded: a JVM still runs in a container after the build")
 
 
 def build(tree, arguments, log):
     """One build of `tree`: its wall and CPU time in ms, and its tests."""
     clean(tree)
+    others = test_containers()
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.monotonic()
     with open(log, "w") as out:
@@ -105,12 +128,13 @@ def build(tree, arguments, log):
                 process.wait()
     wall = (time.monotonic() - started) * 1000
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
-    # Also after a failed build: the caller stops tolerating the containers once this process ends.
-    wait_for_containers()
     if status != 0:
         with open(log, errors="replace") as f:
             errors = [line.rstrip() for line in f if line.startswith("[ERROR]")][:10]
-        print("\n".join(errors))
+        print("\n".join(errors), flush=True)
+    # Also after a failed build: the caller stops tolerating the containers once this process ends.
+    end_containers(others)
+    if status != 0:
         raise SystemExit("Not recorded: the build {}, see {}".format(
             "exceeded {} s".format(TIMEOUT_S) if status is None else "failed with exit {}".format(status), log))
     tests = tests_in(tree)
