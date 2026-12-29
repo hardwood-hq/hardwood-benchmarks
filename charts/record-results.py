@@ -42,6 +42,7 @@ import csv
 import datetime
 import glob
 import hashlib
+import io
 import json
 import os
 import re
@@ -395,10 +396,13 @@ def add_row(path, row):
             rows = [r for r in csv.DictReader(f) if (r["run"], r["commit"]) != (row["run"], row["commit"])]
     rows.append({k: str(v) for k, v in row.items()})
     rows.sort(key=lambda r: (instant(r["time"]), r["run"]))
+    # Written only once complete: a row the columns do not fit must not cost the series its rows.
+    text = io.StringIO()
+    writer = csv.DictWriter(text, fieldnames=COLUMNS, restval="")
+    writer.writeheader()
+    writer.writerows(rows)
     with open(path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=COLUMNS, restval="")
-        writer.writeheader()
-        writer.writerows(rows)
+        f.write(text.getvalue())
 
 
 def instant(iso):
