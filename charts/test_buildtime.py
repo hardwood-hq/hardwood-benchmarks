@@ -17,18 +17,21 @@ _spec = importlib.util.spec_from_file_location("record_results", CHECKOUT / "cha
 record_results = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(record_results)
 
-# Stands in for Maven: leaves a report, build output and the tests' clone, and logs whether the
+# Stands in for Maven: logs test runs, one class in two of them, leaves build output and the tests' clone, and logs whether the
 # tree was clean and the clone there when it started.
 MVNW = """#!/usr/bin/env bash
 echo "output:$([ -e core/target/output ] && echo left || echo none)" \
      "clone:$([ -e parquet-testing-runner/target/parquet-testing/data ] && echo kept || echo none)" >> "$BUILDS_SEEN"
 echo "$*" >> "$BUILDS_SEEN"
 [ -z "${BUILD_FAILS:-}" ] || { echo "[ERROR] a test failed"; echo "[ERROR] BUILD FAILURE"; exit 1; }
-mkdir -p core/target/surefire-reports cli/target/failsafe-reports parquet-testing-runner/target/parquet-testing
+mkdir -p core/target parquet-testing-runner/target/parquet-testing
 touch core/target/output parquet-testing-runner/target/parquet-testing/data
 git init -q parquet-testing-runner/target/parquet-testing
-echo '<testsuite tests="40"/>' > core/target/surefire-reports/TEST-A.xml
-echo '<testsuite tests="2"/>' > cli/target/failsafe-reports/TEST-B.xml
+echo "[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.1 s -- in dev.hardwood.ATest"
+echo "[WARNING] Tests run: 30, Failures: 0, Errors: 0, Skipped: 1"
+echo "[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.1 s -- in dev.hardwood.ATest"
+echo "[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0"
+echo "[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0"
 """
 
 

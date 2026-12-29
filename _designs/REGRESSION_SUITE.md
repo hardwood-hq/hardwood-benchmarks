@@ -239,7 +239,8 @@ machines with a container runtime for the tests, and has no gate, since a wrong 
   is stopped before the builds. Nothing is kept from one
   commit to the next: a build can fail on files a later commit left.
 - It records wall time, the CPU time of Maven and the processes it waited for (test JVMs, not
-  containers) and the number of tests in the reports. The number of tests is charted, not analysed:
+  containers) and the number of tests, by the totals Surefire and Failsafe print; the report files
+  leave out what runs in a second execution. The number of tests is charted, not analysed:
   it tells a step from more tests from one from slower tests.
 - Its epoch hashes the script's preset alone, Maven's arguments and the number of builds. Hardwood's
   tests and build files are what the series follows, so a change to them starts no epoch.

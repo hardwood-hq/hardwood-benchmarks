@@ -12,14 +12,15 @@ one iteration, bench-throughput-HardwoodBuild.tsv and bench-meta-HardwoodBuild.t
 that fails or exceeds TIMEOUT_S ends the run with exit 1, writing none of them.
 
 A record holds the build's wall time and the CPU time of Maven and every process it started
-and waited for, test JVMs included, both in ms, and the number of tests in the reports the
-build wrote. Containers of the integration tests are started by Podman, so their CPU time is
+and waited for, test JVMs included, both in ms, and the number of tests it ran, by the totals
+in its log. Containers of the integration tests are started by Podman, so their CPU time is
 not in it.
 """
 import argparse
 import glob
 import json
 import os
+import re
 import resource
 import shutil
 import signal
@@ -27,7 +28,6 @@ import statistics
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ElementTree
 
 BENCHMARK = "HardwoodBuild"
 CONTENDER = "verify"
@@ -57,11 +57,16 @@ def clean(tree):
         os.rename(aside, fetched)
 
 
-def tests_in(tree):
-    """The number of tests in the reports of the build of `tree`."""
-    reports = [path for kind in ("surefire", "failsafe")
-               for path in glob.glob(os.path.join(tree, "**", "target", kind + "-reports", "TEST-*.xml"), recursive=True)]
-    return sum(int(ElementTree.parse(path).getroot().get("tests")) for path in reports)
+# The total Surefire and Failsafe print at the end of each execution; a class's own line goes on.
+TOTAL = re.compile(r"\[(?:INFO|WARNING)\] Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: \d+$")
+
+
+def tests_in(log):
+    """The number of tests the build that wrote `log` ran. Not taken from the report files: a class
+    that runs in several executions leaves the report of the last, and an execution can have a
+    reports directory of its own."""
+    with open(log, errors="replace") as f:
+        return sum(int(m.group(1)) for m in (TOTAL.match(line.rstrip()) for line in f) if m)
 
 
 def container_jvms():
@@ -137,9 +142,9 @@ def build(tree, arguments, log):
     if status != 0:
         raise SystemExit("Not recorded: the build {}, see {}".format(
             "exceeded {} s".format(TIMEOUT_S) if status is None else "failed with exit {}".format(status), log))
-    tests = tests_in(tree)
+    tests = tests_in(log)
     if tests == 0:
-        raise SystemExit("Not recorded: the build wrote no test reports, see {}".format(log))
+        raise SystemExit("Not recorded: the build ran no tests, see {}".format(log))
     cpu = (after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime) * 1000
     return {"wall": wall, "cpu": cpu, "tests": tests}
 
