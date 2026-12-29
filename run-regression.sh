@@ -11,6 +11,9 @@ cd "$(dirname "$0")"
 # Every regression script, as the nightly profile runs them; the quick profile runs those
 # that name quick contenders (BENCH_QUICK_INCLUDE).
 ALL=(filter bloom window scattered dictfilter 1brc binary nullable mixed nested nested-columns flat narrow wide fixedlist write encodings s3)
+# Hardwood's own build is no benchmark, and needs a clone of Hardwood and a container runtime:
+# it runs with --build, or named in --only.
+BUILD=""
 QUICK=()
 for s in "${ALL[@]}"; do
   grep -q "^BENCH_QUICK_INCLUDE=" "run-$s.sh" && QUICK+=("$s")
@@ -35,7 +38,9 @@ Usage: ./run-regression.sh [options] VERSION [VERSION ...]
                       runs what it supports; no verdict
   --rounds N        rounds (default 1); with several versions, each round runs every
                     version once, so drift on the machine spreads over all of them
-  --only LIST       comma-separated scripts of the profile to run
+  --only LIST       comma-separated scripts of the profile to run; build, which no profile
+                    holds, times Hardwood's own build (./run-build.sh)
+  --build           run build after the profile's scripts
   --out DIR         where the snapshots, logs, tables and verdict go
                     (default target/regression)
   --fail-on-regression
@@ -84,6 +89,7 @@ while (( $# )); do
     --profile) PROFILE="${2:?--profile needs a value}"; shift 2 ;;
     --rounds) ROUNDS="${2:?--rounds needs a value}"; shift 2 ;;
     --only) ONLY="${2:?--only needs a value}"; shift 2 ;;
+    --build) BUILD=1; shift ;;
     --out) OUT="${2:?--out needs a value}"; shift 2 ;;
     --fail-on-regression) FAIL="--fail-on-regression"; shift ;;
     -*) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
@@ -99,6 +105,9 @@ case "$PROFILE" in
 esac
 if [ -n "$ONLY" ]; then
   IFS=, read -r -a SCRIPTS <<< "$ONLY"
+fi
+if [ -n "$BUILD" ] && [[ " ${SCRIPTS[*]} " != *" build "* ]]; then
+  SCRIPTS+=(build)
 fi
 if (( ${#VERSIONS[@]} < 1 )); then
   echo "Name a version (try --help)" >&2
@@ -228,7 +237,8 @@ done
 # of them.
 gate_failed=()
 for s in "${SCRIPTS[@]}"; do
-  if [ -z "$SMOKE" ] && [ "$PROFILE" != quick ] && ! gate "$s" "${VERSIONS[${#VERSIONS[@]}-1]}"; then
+  # A build has no gate: it fails when a test does.
+  if [ -z "$SMOKE" ] && [ "$PROFILE" != quick ] && [ "$s" != build ] && ! gate "$s" "${VERSIONS[${#VERSIONS[@]}-1]}"; then
     gate_failed+=("$s")
     continue
   fi
@@ -278,7 +288,10 @@ echo "total $(( $(date +%s) - started ))s" | tee -a "$progress"
       [ -f "$log" ] || continue
       s=$(basename "$log" .log)
       grep -h "^Not supported by" "$log" | sed "s/^/  $v  $s: /"
-      if grep -q "BUILD FAILURE\|COMPILATION ERROR\|^No adapter in src/compat" "$log"; then
+      # run-build.sh: Hardwood's build failed, or its commit is not known.
+      sed -n "s/^Not recorded: /  $v  $s: not recorded, /p" "$log"
+      # A failed Hardwood build says "BUILD FAILURE" too, and is listed above.
+      if [ "$s" != build ] && grep -q "BUILD FAILURE\|COMPILATION ERROR\|^No adapter in src/compat" "$log"; then
         echo "  $v  $s: does not build against this version"
       fi
       # JMH prints a failed contender's exception on the first non-blank line after
@@ -293,7 +306,7 @@ echo "total $(( $(date +%s) - started ))s" | tee -a "$progress"
   done
 } > "$OUT/not-run.txt"
 broken=0
-grep -q "does not build\|its gate failed" "$OUT/not-run.txt" && broken=1
+grep -q "does not build\|its gate failed\|: not recorded, " "$OUT/not-run.txt" && broken=1
 
 if [ -n "$SMOKE" ]; then
   echo

@@ -11,7 +11,8 @@ bench-metrics-<Benchmark>.jsonl. From the measurement iterations:
   make a contender unsettled;
 - it is "bimodal" when its forks' means split into groups further apart than 5 % of their
   median and three times the spread within a fork: the JVMs took different JIT decisions
-  (a deoptimization, say), so a median between them describes no run.
+  (a deoptimization, say), so a median between them describes no run. Forks of a single
+  measurement, as the builds run-build.sh times, get no such verdict.
 """
 import glob
 import json
@@ -90,7 +91,8 @@ def verdict(by_fork):
             return "not settled"
     measured = {fork: p["measurement"] for fork, p in by_fork.items() if p["measurement"]}
     means = sorted(statistics.mean(s) for s in measured.values())
-    if len(means) >= 2:
+    # Forks of one measurement each, as Hardwood's builds are, have no spread to hold the gap against.
+    if len(means) >= 2 and any(len(s) > 1 for s in measured.values()):
         median = statistics.median(means)
         gap = max(b - a for a, b in zip(means, means[1:]))
         spread = max((max(s) - min(s)) / 2 for s in measured.values())

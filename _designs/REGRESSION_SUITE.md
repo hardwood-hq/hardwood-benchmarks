@@ -226,6 +226,27 @@ scripts write the same class's results fails. `run-nested-columns.sh` therefore 
 `NestedColumnScanBenchmark`, which reads the Overture file as `run-nested.sh`'s column readers
 do, under a preset of its own.
 
+**Hardwood's own build.** `run-build.sh` times `./mvnw verify -DsplitCoreTests`, integration tests
+included, on a checkout of the commit a version was built from, and writes the files a benchmark
+writes, so that recording, side-by-side runs and backfills take it as one more contender,
+`HardwoodBuild.verify`. No profile holds it: it runs with `--build` or named in `--only`, on
+machines with a container runtime for the tests, and has no gate, since a wrong build fails.
+
+- One build that is not recorded fills the caches; three timed ones follow, each a fork of one
+  measurement. Every build starts without build output, removed before the clock starts. Kept from
+  build to build are the import sorter's cache, as a developer's checkout keeps it, and the clone of
+  parquet-testing the tests make, so that no timed build waits for GitHub. Nothing is kept from one
+  commit to the next: a build can fail on files a later commit left.
+- It records wall time, the CPU time of Maven and the processes it waited for (test JVMs, not
+  containers) and the number of tests in the reports. The number of tests is charted, not analysed:
+  it tells a step from more tests from one from slower tests.
+- Its epoch hashes the script's preset alone, Maven's arguments and the number of builds. Hardwood's
+  tests and build files are what the series follows, so a change to them starts no epoch.
+- A fork of one measurement has no spread within it, so a build is never "bimodal": one slow build
+  of three leaves the median where it was.
+- A build that fails or takes longer than its limit is listed in `not-run.txt` and records no row;
+  the run's benchmarks are recorded as usual.
+
 **The comparator.** `charts/compare-runs.py BASE NEW` prints per contender the base time, the
 new time, the delta and a verdict, calling a delta only when it clears a noise band: from the
 forks' means where both sides have forks, from the spread of repeated runs where both have
@@ -258,7 +279,8 @@ the machine epoch, on wall time, CPU and allocation; the caller time and the
 heap-after-collection peak are recorded and charted, not analysed. Otava alone decides what
 changed: it runs once per metric, with a minimum change of its own for each (`MAGNITUDES`),
 since CPU time carries the JIT's and moves more night to night than wall time, and allocation
-hardly moves at all. Otava fits each series' whole history each time, so it returns every
+hardly moves at all. Hardwood's build has metrics and minimum changes of its own, wall and CPU
+time (`charts/buildtime.py`). Otava fits each series' whole history each time, so it returns every
 change point, old ones included, and one may shift by a row or two as rows arrive.
 `changes.json` keeps each finding under a stable ID and updates its status after analysis:
 
@@ -303,6 +325,9 @@ open: the first such night opens it, each further one comments, and the next goo
 it. So does a night whose push fails three times, as the next night starts from the results'
 `origin/main` and its commit is lost.
 
+The change points of Hardwood's build open no issue (`MUTED`): they are marked as found with
+alerts off, and show in the report and on the page.
+
 **Matching.** Otava fits each series' whole history each night, and backfilled rows land
 between existing ones, so a change point it finds again may sit a few rows from where it was
 first found. Within a series and direction, the same commit pair keeps its ID even if a
@@ -345,13 +370,16 @@ role) it pins the clock and restores it at the end, and a pin that fails skips t
 without, it measures on the clock as it is and logs the governor and frequency, which the machine
 epoch records, so a pinned and an unpinned run never share a series. While it
 measures, a watcher looks for JVMs outside the job's control group; one voids the night, which
-records nothing. A JVM that has ended before the watcher reads it is skipped, since the job's
+records nothing. The integration tests of Hardwood's build start S3Proxy in a Podman container,
+which has a control group of its own: while `run-build.sh` builds, and only then, a JVM in a
+container is let pass. The script waits for the containers to be gone after each build, so none
+runs beside a benchmark. A JVM that has ended before the watcher reads it is skipped, since the job's
 own forks and builds end all the time. A skipped or void night still writes a report saying
 why. These checks are what keeps a disturbed night out of the history; no pinned reference
 version is measured alongside.
 
 **A night.** The job builds `origin/main` as a snapshot (`<version>-main<sha>-SNAPSHOT`),
-runs the nightly profile, records the run, analyses, runs the new regressions side by side
+runs the nightly profile, and with `--build` Hardwood's own build after it, records the run, analyses, runs the new regressions side by side
 while time remains, writes the night's report and the page, and pushes to the results
 repository's `main`. Then it opens the issues of new regressions and closes a failing-night
 issue, unless it runs with `--no-alert`. The report lists every change point found that
