@@ -31,9 +31,8 @@ import time
 
 BENCHMARK = "HardwoodBuild"
 CONTENDER = "verify"
-# What Otava analyses of a build, with the smallest change it reports: paired builds of one
-# commit differ by 2 to 3 %.
-MAGNITUDES = {"wall_ms": 0.05, "cpu_ms": 0.05}
+# What Otava analyses of a build, with the smallest change it reports.
+MAGNITUDES = {"wall_ms": 0.03, "cpu_ms": 0.03}
 TIMEOUT_S = 300
 # Testcontainers' reaper removes a test JVM's containers about 10 s after the JVM has ended.
 CONTAINERS_GONE_S = 60
