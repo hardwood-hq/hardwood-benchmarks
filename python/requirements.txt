@@ -12,5 +12,5 @@ polars==2.0.0
     # via -r python/requirements.in
 polars-runtime-32==2.0.0
     # via polars
-pyarrow==26.0.0
+pyarrow==26.0.1
     # via -r python/requirements.in
