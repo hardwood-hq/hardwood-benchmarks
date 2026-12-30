@@ -170,8 +170,8 @@ class BuildAnalysisTest(unittest.TestCase):
 
         with patch.object(subprocess, "run", side_effect=run):
             nightly.otava(".", {"scan": "series/m/Scan/row@e.csv", "build": "series/m/HardwoodBuild/verify@e.csv"})
-        self.assertEqual(calls, {("wall_ms", "0.03"): ["scan"], ("cpu_ms", "0.05"): ["scan", "build"],
-                                 ("alloc_bytes", "0.01"): ["scan"], ("wall_ms", "0.05"): ["build"]})
+        self.assertEqual(calls, {("wall_ms", "0.03"): ["scan", "build"], ("cpu_ms", "0.05"): ["scan"],
+                                 ("alloc_bytes", "0.01"): ["scan"], ("cpu_ms", "0.03"): ["build"]})
 
     def test_otava_yaml_names_the_metrics_of_a_build(self):
         with tempfile.TemporaryDirectory() as tmp:
