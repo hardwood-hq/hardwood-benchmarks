@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source ./bench-common.sh
 
-DUCKDB_VERSION=1.5.6
+DUCKDB_VERSION=2.0.1
 ROWS=100000000
 RUNS=10
 WARMUP=2
@@ -105,16 +105,16 @@ HARDWOOD_FAN="$JAVA -XX:AOTMode=on -XX:AOTCache=$AOT_FAN $FAN_ARGS $HARDWOOD_MAI
 
 # DuckDB: the CLI release, downloaded once per version and platform.
 case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64) duck_asset=duckdb_cli-linux-amd64.zip ;;
-  Linux-aarch64) duck_asset=duckdb_cli-linux-arm64.zip ;;
-  Darwin-*) duck_asset=duckdb_cli-osx-universal.zip ;;
+  Linux-x86_64) duck_asset=duckdb-cli-linux-amd64.tar.gz ;;
+  Linux-aarch64) duck_asset=duckdb-cli-linux-arm64.tar.gz ;;
+  Darwin-*) duck_asset=duckdb-cli-osx-universal.tar.gz ;;
   *) echo "No DuckDB CLI release for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
-DUCKDB="$OUT/duckdb-$DUCKDB_VERSION-${duck_asset%.zip}/duckdb"
+DUCKDB="$OUT/duckdb-$DUCKDB_VERSION-${duck_asset%.tar.gz}/duckdb"
 if [ ! -x "$DUCKDB" ]; then
   mkdir -p "$(dirname "$DUCKDB")"
   curl -fsSL -o "$OUT/$duck_asset" "https://github.com/duckdb/duckdb/releases/download/v$DUCKDB_VERSION/$duck_asset"
-  python3 -m zipfile -e "$OUT/$duck_asset" "$(dirname "$DUCKDB")"
+  tar -xzf "$OUT/$duck_asset" -C "$(dirname "$DUCKDB")" duckdb
   chmod +x "$DUCKDB"
   rm "$OUT/$duck_asset"
 fi
