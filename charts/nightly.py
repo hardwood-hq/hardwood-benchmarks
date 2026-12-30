@@ -78,6 +78,8 @@ MUTED = {buildtime.BENCHMARK}
 # A contender whose rows have not settled for this many nights in a row is unstable: its rows
 # stay out of Otava, so it gets an issue of its own instead of falling silent.
 UNSTABLE_NIGHTS = 3
+# On every issue the job opens, and on no other: finds them among the issues opened by hand.
+JOB_LABEL = "nightly-regression"
 SHIFT_ROWS = 2
 LAST_NIGHTS = 5
 
@@ -773,7 +775,7 @@ def issues(args):
         if c["kind"] == "unstable":
             title, body = unstable_issue(c, base, name)
             c["issue"] = github(token, "POST", "repos/{}/issues".format(args.repo),
-                                {"title": title, "body": body, "labels": ["performance"]})["html_url"]
+                                {"title": title, "body": body, "labels": ["performance", JOB_LABEL]})["html_url"]
             print("issue: {}".format(c["issue"]))
             save(os.path.join(args.results, "changes.json"), changes)
             continue
@@ -803,7 +805,7 @@ def issues(args):
         title = "{}.{}: {} worse since {}".format(c["benchmark"].replace("Benchmark", ""), c["contender"],
                                                   ", ".join(worse_metrics(c)), c["commit"][:9])
         c["issue"] = github(token, "POST", "repos/{}/issues".format(args.repo),
-                            {"title": title, "body": body, "labels": ["performance", "bug"]})["html_url"]
+                            {"title": title, "body": body, "labels": ["performance", "bug", JOB_LABEL]})["html_url"]
         print("issue: {}".format(c["issue"]))
         save(os.path.join(args.results, "changes.json"), changes)
 
@@ -838,7 +840,7 @@ def health(args):
                     "what it recorded. Each failing night adds a comment here; the next good night closes this issue. "
                     "Its log is under `~/nightly/runs/` on {}.".format(args.machine))
             made = github(token, "POST", "repos/{}/issues".format(args.repo),
-                          {"title": title, "body": body, "labels": ["performance"]})
+                          {"title": title, "body": body, "labels": ["performance", JOB_LABEL]})
             print("health: opened {}".format(made["html_url"]))
     elif issue:
         github(token, "POST", "repos/{}/issues/{}/comments".format(args.repo, issue["number"]),

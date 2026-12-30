@@ -316,8 +316,9 @@ than the code. It decides nothing. A false alarm this lets through, typically on
 night at the newest row of a series, shows in its issue as a step in the history that the
 side-by-side run does not reproduce, and is closed by hand.
 
-**Alerts.** A new regression opens an issue on `hardwood-hq/hardwood`, labelled
-`performance` and `bug`, naming the series, the commit range and each metric's change in the
+**Alerts.** Every issue the job opens on `hardwood-hq/hardwood` carries the labels `performance`
+and `nightly-regression`, the second of which no issue opened by hand gets. A new regression
+opens one, also labelled `bug`, naming the series, the commit range and each metric's change in the
 history and side by side, with a link to the night's report. `changes.json` records the
 issue, so it is opened once; one that could not be opened is opened by the next night. With
 alerts off, each night marks what it found as found with alerts off, so turning them on opens no
