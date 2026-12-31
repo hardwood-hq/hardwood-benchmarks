@@ -73,6 +73,9 @@ CALLER_BOUND = 0.8
 # either side of it: CPU time
 # includes the JIT's, which moves more night to night than wall time; allocation hardly moves.
 MAGNITUDES = {"wall_ms": 0.03, "cpu_ms": 0.05, "alloc_bytes": 0.01}
+# Per benchmark, the smallest changes that differ from those: a measured second of the S3 reads holds only a
+# few of them, so a single JIT compile moves their CPU time.
+BENCHMARK_MAGNITUDES = {"S3ScanBenchmark": {"cpu_ms": 0.25}}
 # Series whose regressions and unsettled nights open no issue: each is marked as found with alerts off.
 MUTED = {buildtime.BENCHMARK}
 # A contender whose rows have not settled for this many nights in a row is unstable: its rows
@@ -186,7 +189,10 @@ def unstable(args, machine, latest_run, night_runs, changes, found):
 
 def magnitudes_of(file):
     """{metric: the smallest change Otava reports} of a series file: what is analysed of it."""
-    return buildtime.MAGNITUDES if file.split("/")[2] == buildtime.BENCHMARK else MAGNITUDES
+    benchmark = file.split("/")[2]
+    if benchmark == buildtime.BENCHMARK:
+        return buildtime.MAGNITUDES
+    return {**MAGNITUDES, **BENCHMARK_MAGNITUDES.get(benchmark, {})}
 
 
 def otava(results, tests):

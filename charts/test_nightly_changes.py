@@ -125,3 +125,20 @@ class ReanalysisTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "cpu_ms.*scan"):
                 nightly.analyze(self.args)
         self.assertEqual((self.root / "changes.json").read_bytes(), state)
+
+    def test_the_cpu_time_of_the_s3_reads_has_a_larger_minimum_change(self):
+        asked = []
+
+        def otava_output(argv, **kwargs):
+            metric = argv[argv.index("--metrics") + 1]
+            names = argv[argv.index("--since") + 2:]
+            smallest = float(argv[argv.index("--magnitude") + 1])
+            asked.extend((name, metric, smallest) for name in names)
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps({n: [] for n in names}), stderr="")
+
+        with patch.object(subprocess, "run", side_effect=otava_output):
+            nightly.otava(self.args.results, {"scan": "series/m/Scan/row@e.csv",
+                                              "s3": "series/m/S3ScanBenchmark/read@e.csv"})
+        self.assertCountEqual(asked, [
+            ("scan", "wall_ms", 0.03), ("scan", "cpu_ms", 0.05), ("scan", "alloc_bytes", 0.01),
+            ("s3", "wall_ms", 0.03), ("s3", "cpu_ms", 0.25), ("s3", "alloc_bytes", 0.01)])

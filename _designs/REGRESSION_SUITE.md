@@ -282,7 +282,10 @@ heap-after-collection peak are recorded and charted, not analysed. Otava alone d
 changed: it runs once per metric, with a minimum change of its own for each (`MAGNITUDES`),
 since CPU time carries the JIT's and moves more night to night than wall time, and allocation
 hardly moves at all. Hardwood's build has metrics and minimum changes of its own, wall and CPU
-time (`charts/buildtime.py`). Otava fits each series' whole history each time, so it returns every
+time (`charts/buildtime.py`). The CPU time of the S3 reads has a larger minimum
+change (`BENCHMARK_MAGNITUDES`): a measured second holds only a few of them, so a single JIT
+compile moves it. A smaller change of that CPU time goes unreported unless wall time or
+allocation moves with it. Otava fits each series' whole history each time, so it returns every
 change point, old ones included, and one may shift by a row or two as rows arrive.
 `changes.json` keeps each finding under a stable ID and updates its status after analysis:
 
