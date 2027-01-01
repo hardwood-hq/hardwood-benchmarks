@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="532" viewBox="0 0 1120 532" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <rect width="1120" height="532" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="30" font-size="20" font-weight="700" fill="#1a1a1a">Flink SQL queries over Parquet</text>
+  <text x="40" y="50" font-size="12.5" fill="#495057">hardwood-parquet ↔ Flink's parquet format (Flink $flink) · TPC-H at scale factor $scale</text>
+  <text x="40" y="67" font-size="11" fill="#868e96">$machine, warm cache · $java</text>
+
+  <!-- Legend -->
+  <rect x="40"  y="82" width="12" height="12" rx="2" fill="#f08c00"/>
+  <text x="57"  y="92" font-size="11.5" fill="#495057">parquet</text>
+  <rect x="120" y="82" width="12" height="12" rx="2" fill="#1971c2"/>
+  <text x="137" y="92" font-size="11.5" fill="#495057">hardwood-parquet</text>
+
+  <g transform="translate(0, 16)">
+  <!-- Panels (data-driven) -->
+  <text x="380" y="78" font-size="13" font-weight="700" fill="#495057" text-anchor="middle">Local disk</text>
+  <text x="925" y="78" font-size="13" font-weight="700" fill="#495057" text-anchor="middle">S3, emulated ($storage)</text>
+  <text x="22" y="250" font-size="12.5" fill="#495057" transform="rotate(-90 22 250)" text-anchor="middle">time per job (ms · lower is better)</text>
+  $local
+  $s3
+
+  <!-- footnote -->
+  <text x="40" y="500" font-size="11.5" fill="#868e96">Standalone cluster, parallelism 4, job time without planning. Flink's own operators are part of every time. Flink's parquet format skips no data by filters.</text>
+  <text x="1080" y="500" font-size="11.5" fill="#868e96" text-anchor="end">MiB: read from S3, by parquet / hardwood-parquet</text>
+  </g>
+</svg>

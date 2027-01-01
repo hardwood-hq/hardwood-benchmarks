@@ -47,6 +47,7 @@ first with `./mvnw -pl core -am install -Dquick`.
 | `run-s3.sh` | regression-only | Reads from an emulated object store |
 | `run-s3-write.sh` | mixed-use | Writes to an emulated object store |
 | `run-iceberg.sh` | mixed-use | Iceberg tables read through `IcebergGenerics` and `HardwoodGenerics` |
+| `run-flink.sh` | mixed-use | Flink SQL queries through Flink's `parquet` and `hardwood-parquet`, from disk and an emulated object store |
 | `run-1brc-engines.sh` | engine comparison | 1BRC across Hardwood, DuckDB, Polars and PyArrow |
 
 [BENCHMARKS.md](BENCHMARKS.md) defines the kinds and describes each benchmark: its
