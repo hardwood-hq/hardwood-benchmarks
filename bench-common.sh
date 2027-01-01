@@ -333,6 +333,19 @@ bench_build() {
   CP="$dir/classes:$(cat "$dir/cp.txt")"
 }
 
+# As bench_build, for the Maven project in directory $1, which has a classpath of its own and
+# compiles the shared classes along with its own.
+bench_build_project() {
+  local project="$1"
+  local version="${BENCH_HARDWOOD_VERSION:-$(sed -n 's:.*<hardwood.version>\(.*\)</hardwood.version>.*:\1:p' "$project/pom.xml" | head -1)}"
+  local dir="target/build/$project-$version"
+  # Maven resolves and compiles on every run: a few seconds, and a reinstalled -SNAPSHOT counts.
+  mkdir -p "$dir"
+  ./mvnw -q -ntp -f "$project/pom.xml" "-Dhardwood.version=$version" "-Dbench.outputDirectory=$PWD/$dir/classes" \
+    compile dependency:build-classpath -Dmdep.outputFile="$PWD/$dir/cp.txt" || exit 1
+  CP="$dir/classes:$(cat "$dir/cp.txt")"
+}
+
 # Whether the build stamped by marker $1 is current: it exists, and neither a source file,
 # the pom nor the resolved hardwood-core jar $2 is newer.
 bench_build_current() {

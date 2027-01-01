@@ -33,6 +33,7 @@ Related documents:
 | [`run-write.sh`](#writes--run-writesh) | regression-only | Encode throughput and compressed size |
 | [`run-s3.sh`](#s3-reads--run-s3sh) | regression-only | Remote reads fetching only what they need, in few requests |
 | [`run-s3-write.sh`](#s3-writes--run-s3-writesh) | mixed-use | What writing to S3 costs beside the encode alone |
+| [`run-iceberg.sh`](#iceberg-table-scans--run-icebergsh) | mixed-use | Iceberg tables read into records through `IcebergGenerics` and `HardwoodGenerics` |
 | [`run-1brc-engines.sh`](#1brc-across-engines--run-1brc-enginessh) | engine comparison | Hardwood's fastest 1BRC configuration against other engines, process start to result |
 
 ## Kinds
@@ -46,7 +47,7 @@ Related documents:
 - **Engine comparison:** times whole programs with hyperfine rather than methods with JMH,
   so engines outside the JVM take part. Never part of a regression run.
 
-Every JMH benchmark, whatever its kind, has a `--regression` preset and serves
+Every JMH benchmark but `run-iceberg.sh`, whatever its kind, has a `--regression` preset and serves
 [version comparison](README.md#comparing-versions).
 
 ## Flat full scan — `run-flat.sh`
@@ -275,6 +276,38 @@ dictionary-encoded (ZSTD).
 The column contenders need `hardwood-core` 1.1.0.Beta2 or later. The generator records the
 aggregate of the values it draws next to the file, and the gate checks that every page is
 dictionary-encoded and that every contender prints that aggregate.
+
+## Iceberg table scans — `run-iceberg.sh`
+
+Reads Iceberg tables into records, planning included, through iceberg-java's `IcebergGenerics`
+and through `HardwoodGenerics` of the `hardwood-iceberg-java` module. Both read on the calling
+thread, so there is no single-core pass, and the caller reads every field of every record.
+`run-flat.sh` compares the record readers below this layer.
+
+Iceberg writes the tables at its default settings (ZSTD), one data file each: the taxi month
+2025-01 (3.5M rows, 20 columns, 55 MB) and TPC-H `lineitem` at scale factor 1 (6.0M rows,
+16 columns, 148 MB).
+
+| Scan | Reads |
+| --- | --- |
+| `TAXI`, `LINEITEM` | every record |
+| `TAXI_FILTER` | `fare_amount > 100`: 8,049 rows, spread over the file |
+| `DELETION_VECTOR` | `TAXI` with every 20th row deleted |
+| `DELETION_VECTOR_RUNS` | `TAXI` with every other run of 100,000 rows deleted |
+| `REWRITTEN`, `REWRITTEN_RUNS` | the rows the two scans above return, from files without the deleted ones; Hardwood only |
+
+Iceberg reads the deletion vectors for both libraries. What they cost Hardwood is its time over
+the `REWRITTEN` scan of the same rows, not over `TAXI`, which returns more.
+
+The gate checks that both libraries return the same rows in the same order, and that Hardwood
+read the files itself rather than leave them to Iceberg's reader.
+
+The benchmark is a Maven project of its own under `iceberg/`, which keeps Iceberg's parquet-java
+and Hadoop off the main project's classpath. It needs `hardwood-iceberg-java` in the local
+repository and, to generate `lineitem`, Python 3.14. It has no `--regression` preset.
+
+**Charts** (`make-iceberg-chart.py`): `iceberg_scans.svg`, ms/op, the two libraries per scan, and
+for the scans with deletes Hardwood's time without the deleted rows.
 
 ## 1BRC across engines — `run-1brc-engines.sh`
 
