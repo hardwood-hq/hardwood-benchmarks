@@ -12,7 +12,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
-import java.util.Objects;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.iceberg.FileScanTask;
@@ -22,6 +23,7 @@ import org.apache.iceberg.data.GenericRecord;
 import org.apache.iceberg.data.IcebergGenerics;
 import org.apache.iceberg.data.Record;
 import org.apache.iceberg.io.CloseableIterable;
+import org.apache.iceberg.types.Types;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -40,11 +42,13 @@ import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
 
 import dev.hardwood.benchmarks.BenchReport;
+import dev.hardwood.benchmarks.nested.OvertureMapsDownloader;
 import dev.hardwood.iceberg.generics.HardwoodGenerics;
 
 /// Scans of Iceberg tables into records, planning included, through iceberg-java's
 /// `IcebergGenerics` and through `HardwoodGenerics`, both on the calling thread. Every field of
-/// every record is read, as Hardwood's records convert a value when it is asked for.
+/// every record is read, those of its structs included, as Hardwood's records convert a value when it
+/// is asked for.
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MILLISECONDS)
 @Warmup(iterations = 3, time = 2)
@@ -57,7 +61,7 @@ public class IcebergScanBenchmark {
     @State(Scope.Benchmark)
     public static class IcebergScans {
 
-        @Param({ "TAXI", "TAXI_FILTER", "LINEITEM", "DELETION_VECTOR", "DELETION_VECTOR_RUNS" })
+        @Param({ "TAXI", "TAXI_FILTER", "LINEITEM", "PLACES", "DELETION_VECTOR", "DELETION_VECTOR_RUNS" })
         public Scan scan;
 
         private Table table;
@@ -72,8 +76,8 @@ public class IcebergScanBenchmark {
     @State(Scope.Benchmark)
     public static class HardwoodScans {
 
-        @Param({ "TAXI", "TAXI_FILTER", "LINEITEM", "DELETION_VECTOR", "DELETION_VECTOR_RUNS", "REWRITTEN",
-                "REWRITTEN_RUNS" })
+        @Param({ "TAXI", "TAXI_FILTER", "LINEITEM", "PLACES", "DELETION_VECTOR", "DELETION_VECTOR_RUNS",
+                "REWRITTEN", "REWRITTEN_RUNS" })
         public Scan scan;
 
         private Table table;
@@ -86,12 +90,12 @@ public class IcebergScanBenchmark {
 
     @Benchmark
     public long icebergGenerics(IcebergScans state, Blackhole blackhole) throws IOException {
-        return consume(iceberg(state.table, state.scan), fields(state.table), blackhole);
+        return consume(iceberg(state.table, state.scan), nested(state.table), blackhole);
     }
 
     @Benchmark
     public long hardwoodGenerics(HardwoodScans state, Blackhole blackhole) throws IOException {
-        return consume(hardwood(state.table, state.scan), fields(state.table), blackhole);
+        return consume(hardwood(state.table, state.scan), nested(state.table), blackhole);
     }
 
     private static CloseableIterable<Record> iceberg(Table table, Scan scan) {
@@ -102,23 +106,56 @@ public class IcebergScanBenchmark {
         return HardwoodGenerics.read(table).where(scan.filter()).build();
     }
 
-    /// The fields of the table. A record of a table with deletes may hold another one after them,
-    /// which the scan reads for itself.
-    private static int fields(Table table) {
-        return table.schema().columns().size();
+    /// Whether each field of the table is a struct, list or map. A record of a table with deletes may
+    /// hold another field after them, which the scan reads for itself.
+    private static boolean[] nested(Table table) {
+        List<Types.NestedField> columns = table.schema().columns();
+        boolean[] nested = new boolean[columns.size()];
+        for (int i = 0; i < nested.length; i++) {
+            nested[i] = columns.get(i).type().isNestedType();
+        }
+        return nested;
     }
 
-    private static long consume(CloseableIterable<Record> scan, int fields, Blackhole blackhole) throws IOException {
+    private static long consume(CloseableIterable<Record> scan, boolean[] nested, Blackhole blackhole)
+            throws IOException {
         long rows = 0;
         try (CloseableIterable<Record> records = scan) {
             for (Record record : records) {
-                for (int field = 0; field < fields; field++) {
-                    blackhole.consume(record.get(field));
+                for (int field = 0; field < nested.length; field++) {
+                    if (nested[field]) {
+                        consumeNested(record.get(field), blackhole);
+                    }
+                    else {
+                        blackhole.consume(record.get(field));
+                    }
                 }
                 rows++;
             }
         }
         return rows;
+    }
+
+    private static void consumeNested(Object value, Blackhole blackhole) {
+        switch (value) {
+            case Record struct -> {
+                for (int field = 0; field < struct.size(); field++) {
+                    consumeNested(struct.get(field), blackhole);
+                }
+            }
+            case List<?> list -> {
+                for (Object element : list) {
+                    consumeNested(element, blackhole);
+                }
+            }
+            case Map<?, ?> map -> {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    consumeNested(entry.getKey(), blackhole);
+                    consumeNested(entry.getValue(), blackhole);
+                }
+            }
+            case null, default -> blackhole.consume(value);
+        }
     }
 
     private record Checksum(long rows, long hash) {
@@ -128,8 +165,8 @@ public class IcebergScanBenchmark {
     /// the files itself rather than leave them to Iceberg's reader.
     private static void gate(Scan scan) throws IOException {
         Table table = scan.load(TABLES);
-        Checksum expected = checksum(iceberg(table, scan), fields(table), false);
-        Checksum actual = checksum(hardwood(table, scan), fields(table), true);
+        Checksum expected = checksum(iceberg(table, scan), table, false);
+        Checksum actual = checksum(hardwood(table, scan), table, true);
         if (!expected.equals(actual)) {
             throw new IllegalStateException(scan + ": IcebergGenerics returns " + expected + ", HardwoodGenerics "
                     + actual);
@@ -137,7 +174,9 @@ public class IcebergScanBenchmark {
         System.out.printf("Gate passed: %s, %,d rows%n", scan, actual.rows());
     }
 
-    private static Checksum checksum(CloseableIterable<Record> scan, int fields, boolean byHardwood) throws IOException {
+    private static Checksum checksum(CloseableIterable<Record> scan, Table table, boolean byHardwood)
+            throws IOException {
+        int fields = table.schema().columns().size();
         long rows = 0;
         long hash = 0;
         try (CloseableIterable<Record> records = scan) {
@@ -147,14 +186,53 @@ public class IcebergScanBenchmark {
                 }
                 long row = 0;
                 for (int field = 0; field < fields; field++) {
-                    row = row * 0x9E3779B97F4A7C15L + Objects.hashCode(record.get(field));
+                    row = combine(row, hash(record.get(field)));
                 }
                 // in the order of the rows, as each table is one file
-                hash = hash * 31 + row;
+                hash = combine(hash, row);
                 rows++;
             }
         }
         return new Checksum(rows, hash);
+    }
+
+    /// Of the contents of a nested value, as Iceberg's records have no hash of theirs. A null differs from
+    /// an empty or zero value, and a value from the same one in a neighbouring list.
+    private static long hash(Object value) {
+        return switch (value) {
+            case null -> 0x632BE59BD9B4E019L;
+            case Record struct -> {
+                long hash = combine(1, struct.size());
+                for (int field = 0; field < struct.size(); field++) {
+                    hash = combine(hash, hash(struct.get(field)));
+                }
+                yield hash;
+            }
+            case List<?> list -> {
+                long hash = combine(2, list.size());
+                for (Object element : list) {
+                    hash = combine(hash, hash(element));
+                }
+                yield hash;
+            }
+            case Map<?, ?> map -> {
+                long hash = combine(3, map.size());
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    hash = combine(combine(hash, hash(entry.getKey())), hash(entry.getValue()));
+                }
+                yield hash;
+            }
+            default -> value.hashCode();
+        };
+    }
+
+    /// The 64-bit finalizer of MurmurHash3, over both: it keeps the sums of two sequences from agreeing
+    /// where one value has moved between them.
+    private static long combine(long hash, long next) {
+        long mixed = hash * 31 + next;
+        mixed = (mixed ^ (mixed >>> 33)) * 0xFF51AFD7ED558CCDL;
+        mixed = (mixed ^ (mixed >>> 33)) * 0xC4CEB9FE1A85EC53L;
+        return mixed ^ (mixed >>> 33);
     }
 
     public static void main(String[] args) throws Exception {
@@ -170,10 +248,13 @@ public class IcebergScanBenchmark {
         }
         Table taxi = Scan.TAXI.load(TABLES);
         Table lineitem = Scan.LINEITEM.load(TABLES);
-        BenchReport.fixture(dataFile(taxi), dataFile(lineitem));
+        Table places = Scan.PLACES.load(TABLES);
+        BenchReport.fixture(dataFile(taxi), dataFile(lineitem), dataFile(places));
         BenchReport.writeRunParams(rows(taxi), Files.size(dataFile(taxi)), "iceberg", IcebergBuild.version(),
                 "lineitemRows", Long.toString(rows(lineitem)), "lineitemBytes",
-                Long.toString(Files.size(dataFile(lineitem))));
+                Long.toString(Files.size(dataFile(lineitem))),
+                "placesRows", Long.toString(rows(places)),
+                "placesRelease", OvertureMapsDownloader.releaseOf(IcebergTables.PLACES));
 
         ChainedOptionsBuilder opts = new OptionsBuilder()
                 .include(BenchReport.includePattern(IcebergScanBenchmark.class))

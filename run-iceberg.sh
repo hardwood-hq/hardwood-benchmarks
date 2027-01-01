@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Iceberg table scans: a month of NYC Yellow Taxi trips and TPC-H lineitem, with and without
-# deletes, read into records through iceberg-java's IcebergGenerics and through HardwoodGenerics of
-# hardwood-iceberg-java. A Maven project of its own under iceberg/, as Iceberg brings its own
-# parquet-java and Hadoop. Not part of run-regression.sh. See ./run-iceberg.sh --help.
+# Iceberg table scans: a month of NYC Yellow Taxi trips, with and without deletes, TPC-H lineitem
+# and Overture Maps places, read into records through iceberg-java's IcebergGenerics and through
+# HardwoodGenerics of hardwood-iceberg-java. A Maven project of its own under iceberg/, as Iceberg
+# brings its own parquet-java and Hadoop. Not part of run-regression.sh. See ./run-iceberg.sh --help.
 #
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -13,16 +13,18 @@ source ./bench-common.sh
 BENCH_SINGLE_CORE=0
 BENCH_FLAGS='--scan perf.param
 --data-dir data.dir'
-BENCH_USAGE="Iceberg table scan benchmark (taxi and lineitem tables, IcebergGenerics and HardwoodGenerics).
+BENCH_USAGE="Iceberg table scan benchmark (taxi, lineitem and Overture places tables, IcebergGenerics and HardwoodGenerics).
 
 Usage: ./run-iceberg.sh [options]
-  --scan NAME       one of TAXI, TAXI_FILTER, LINEITEM, DELETION_VECTOR, DELETION_VECTOR_RUNS,
-                    REWRITTEN, REWRITTEN_RUNS (default: all, the last two with Hardwood only)
+  --scan NAME       one of TAXI, TAXI_FILTER, LINEITEM, PLACES, DELETION_VECTOR,
+                    DELETION_VECTOR_RUNS, REWRITTEN, REWRITTEN_RUNS
+                    (default: all, the last two with Hardwood only)
   --data-dir PATH   taxi data cache (default target/tlc-trip-record-data)
 $BENCH_COMMON_USAGE
 
 The first run writes the tables to target/iceberg-tables, for which it needs Python 3.14
-(python/venv.sh). hardwood-iceberg-java must be in the local repository, from
+(python/venv.sh) and downloads the Overture places file (about 650 MB) to
+target/overture-maps-data unless it is there. hardwood-iceberg-java must be in the local repository, from
 ./mvnw -pl iceberg-java -am install -Dquick in a Hardwood checkout.
 
 Two modes: --gate checks that both libraries return the same rows, then exits (no JMH);
@@ -40,10 +42,12 @@ fi
 bench_build_project iceberg
 
 # The tables name their files by absolute path, so tables of another location are written anew, as
-# are those of a run that did not finish them.
+# are those of a run that did not finish them or that had no table of places yet.
 TABLES="$PWD/target/iceberg-tables"
-if [[ "$(cat "$TABLES/.written-to" 2> /dev/null)" != "$TABLES" ]]; then
+if [[ "$(cat "$TABLES/.written-to" 2> /dev/null)" != "$TABLES" || ! -d "$TABLES/places" ]]; then
   python="$(python/venv.sh python/requirements.txt target/venvs)/bin/python"
+  # a download that fails leaves the tables there are
+  java "${ARGS[@]+"${ARGS[@]}"}" -cp "$CP" dev.hardwood.benchmarks.iceberg.IcebergTables
   rm -rf "$TABLES"
   mkdir -p "$TABLES"
   "$python" - "$TABLES/lineitem-source.parquet" <<'PY'

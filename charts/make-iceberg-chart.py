@@ -6,7 +6,7 @@ charts/templates/iceberg/iceberg_scans.svg.tmpl: per scan, IcebergGenerics besid
 HardwoodGenerics, and for the scans with deletes Hardwood's time over a file that
 holds the same rows without the deleted ones.
 
-Row counts, sizes and versions come from the run's bench-meta-IcebergScanBenchmark.tsv
+Row counts and versions come from the run's bench-meta-IcebergScanBenchmark.tsv
 sidecar; generation fails early if it is missing.
 
 Usage:
@@ -20,18 +20,19 @@ import os
 from pathlib import Path
 
 from chartlib import (PLOT, Y0, cell, fmt, fmt_tick, geom, load, nice_step, render,
-                      render_pngs, require_meta, size_label)
+                      render_pngs, require_meta)
 
 # scan, its two label lines, and the scan of the same rows without deletes
 GROUPS = [
     ("TAXI", "Taxi trips", "all rows", None),
     ("TAXI_FILTER", "Taxi, filtered", "0.2 % of the rows", None),
     ("LINEITEM", "TPC-H lineitem", "all rows", None),
+    ("PLACES", "Overture places", "structs and lists", None),
     ("DELETION_VECTOR", "Taxi, deletes", "every 20th row", "REWRITTEN"),
     ("DELETION_VECTOR_RUNS", "Taxi, deletes", "half, in long runs", "REWRITTEN_RUNS"),
 ]
 ICEBERG, HARDWOOD, REWRITTEN = "#f08c00", "#1971c2", "#a5d8ff"
-BAR_W, BAR_GAP = 32, 4
+BAR_W, BAR_GAP = 29, 3
 PLOT_L, PLOT_R = 70, 740
 
 
@@ -95,11 +96,10 @@ def main():
     out = Path(args.out) if args.out else Path(args.results_dir) / "charts"
     out.mkdir(parents=True, exist_ok=True)
 
-    meta = require_meta(results, ["rows", "bytes", "lineitemRows", "lineitemBytes", "iceberg", "java"])
+    meta = require_meta(results, ["rows", "lineitemRows", "placesRows", "iceberg", "java"])
     subst = chart(load(results), results)
-    subst["ds"] = "taxi {:.1f}M rows, {} · lineitem {:.1f}M rows, {}".format(
-        float(meta["rows"]) / 1e6, size_label(float(meta["bytes"])),
-        float(meta["lineitemRows"]) / 1e6, size_label(float(meta["lineitemBytes"])))
+    subst["ds"] = "taxi {:.1f}M rows · lineitem {:.1f}M · places {:.1f}M".format(
+        *(float(meta[key]) / 1e6 for key in ("rows", "lineitemRows", "placesRows")))
     subst["iceberg"] = meta["iceberg"]
     subst["java"] = meta["java"]
     subst["machine"] = args.machine or meta.get("machine") or "unknown machine"

@@ -37,13 +37,18 @@ import org.apache.parquet.hadoop.ParquetFileReader;
 import org.apache.parquet.hadoop.util.HadoopInputFile;
 
 import dev.hardwood.benchmarks.TaxiDataDownloader;
+import dev.hardwood.benchmarks.nested.OvertureMapsDownloader;
 
 /// Writes the benchmark's tables with Iceberg, at its default settings, one data file each:
-/// `IcebergTables <lineitem file>`, with the taxi month downloaded where it is missing. The tables with deletes share the data
-/// file of `taxi`.
+/// `IcebergTables <lineitem file>`, with the taxi month and the Overture places downloaded where they
+/// are missing. Without an argument it only downloads them. The tables with deletes share the data file of `taxi`.
 public final class IcebergTables {
 
     static final java.nio.file.Path DIR = java.nio.file.Path.of("target/iceberg-tables").toAbsolutePath();
+    static final java.nio.file.Path PLACES =
+            java.nio.file.Path.of("target/overture-maps-data/overture_places.zstd.parquet");
+    /// Of 4.6M, for a scan about as long as the others.
+    private static final long PLACES_ROWS = 300_000;
     private static final YearMonth MONTH = YearMonth.of(2025, 1);
 
     private final HadoopTables tables = new HadoopTables(new Configuration());
@@ -54,12 +59,17 @@ public final class IcebergTables {
     }
 
     public static void main(String[] args) throws IOException {
-        IcebergTables tables = new IcebergTables(DIR.toString());
         String month = TaxiDataDownloader.ensure(MONTH, MONTH).get(0).toString();
+        String places = OvertureMapsDownloader.ensure(PLACES).toString();
+        if (args.length == 0) {
+            return;
+        }
+        IcebergTables tables = new IcebergTables(DIR.toString());
         LongPredicate none = row -> false;
         LongPredicate every20th = row -> row % 20 == 3;
         LongPredicate runs = row -> row / 100_000 % 2 == 1;
         tables.write("lineitem", args[0], none);
+        tables.write("places", places, none, PLACES_ROWS);
         DataFile taxi = tables.write("taxi", month, none);
         tables.write("taxi_rewritten", month, every20th);
         tables.write("taxi_rewritten_runs", month, runs);
@@ -68,8 +78,12 @@ public final class IcebergTables {
         tables.deleteByVector("taxi_deletion_vector_runs", taxi, runs);
     }
 
-    /// A table of the rows and columns of `source`, a Parquet file, without the `deleted` rows.
     private DataFile write(String name, String source, LongPredicate deleted) throws IOException {
+        return write(name, source, deleted, Long.MAX_VALUE);
+    }
+
+    /// A table of the first `rows` rows of `source`, a Parquet file, without the `deleted` ones.
+    private DataFile write(String name, String source, LongPredicate deleted, long rows) throws IOException {
         Schema schema;
         try (ParquetFileReader reader = ParquetFileReader.open(HadoopInputFile.fromPath(new Path(source), new Configuration()))) {
             schema = ParquetSchemaUtil.convert(ParquetSchemaUtil.addFallbackIds(reader.getFooter().getFileMetaData().getSchema()));
@@ -84,6 +98,9 @@ public final class IcebergTables {
                         .reuseContainers().build()) {
             long row = 0;
             for (Record record : records) {
+                if (row == rows) {
+                    break;
+                }
                 if (!deleted.test(row++)) {
                     writer.write(record);
                 }

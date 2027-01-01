@@ -285,12 +285,14 @@ thread, so there is no single-core pass, and the caller reads every field of eve
 `run-flat.sh` compares the record readers below this layer.
 
 Iceberg writes the tables at its default settings (ZSTD), one data file each: the taxi month
-2025-01 (3.5M rows, 20 columns, 55 MB) and TPC-H `lineitem` at scale factor 1 (6.0M rows,
-16 columns, 148 MB).
+2025-01 (3.5M rows, 20 columns, 55 MB), TPC-H `lineitem` at scale factor 1 (6.0M rows,
+16 columns, 148 MB) and the first 300,000 rows of the Overture places file `run-nested.sh` reads
+(17 columns with 55 leaves, 34 MB).
 
 | Scan | Reads |
 | --- | --- |
 | `TAXI`, `LINEITEM` | every record |
+| `PLACES` | every record, with structs, lists and lists of structs. The maps of the file are all null, so the scan says nothing about maps |
 | `TAXI_FILTER` | `fare_amount > 100`: 8,049 rows, spread over the file |
 | `DELETION_VECTOR` | `TAXI` with every 20th row deleted |
 | `DELETION_VECTOR_RUNS` | `TAXI` with every other run of 100,000 rows deleted |
@@ -304,7 +306,8 @@ read the files itself rather than leave them to Iceberg's reader.
 
 The benchmark is a Maven project of its own under `iceberg/`, which keeps Iceberg's parquet-java
 and Hadoop off the main project's classpath. It needs `hardwood-iceberg-java` in the local
-repository and, to generate `lineitem`, Python 3.14. It has no `--regression` preset.
+repository and, to generate `lineitem`, Python 3.14. The first run downloads the Overture file (about
+650 MB) unless `target/overture-maps-data` has it. It has no `--regression` preset.
 
 **Charts** (`make-iceberg-chart.py`): `iceberg_scans.svg`, ms/op, the two libraries per scan, and
 for the scans with deletes Hardwood's time without the deleted rows.

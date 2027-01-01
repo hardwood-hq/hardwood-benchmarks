@@ -24,6 +24,8 @@ public enum Scan {
     TAXI_FILTER("taxi", Expressions.greaterThan("fare_amount", 100.0)),
     /// TPC-H, with its decimals, dates and strings.
     LINEITEM("lineitem", Expressions.alwaysTrue()),
+    /// Overture Maps places, with structs, lists and lists of structs. Their maps are all null.
+    PLACES("places", Expressions.alwaysTrue()),
     /// The taxi trips with every 20th row deleted, by a deletion vector.
     DELETION_VECTOR("taxi_deletion_vector", Expressions.alwaysTrue()),
     /// The taxi trips with every other run of 100,000 rows deleted, by a deletion vector.
