@@ -295,7 +295,7 @@ change point, old ones included, and one may shift by a row or two as rows arriv
 | `history` | worse, at a commit only a backfill measured; alerts no one |
 | `improvement` | better |
 | `superseded` | Otava no longer finds this step in the series. Its record remains available in `changes.json`. |
-| `unstable` | the contender's rows have not settled for the last `UNSTABLE_NIGHTS` nights in a row; an issue is opened |
+| `unstable` | the contender's rows were "not settled" or "bimodal" for the last `UNSTABLE_NIGHTS` nights in a row; an issue is opened, which names the verdict, or says "unstable" when the nights differ |
 
 Where wall time moved, its direction decides between regression and improvement: a CPU or
 allocation increase that buys a faster operation is an improvement, listed with the metrics
@@ -307,8 +307,11 @@ A contender whose rows stop settling leaves Otava's view, since only settled row
 a regression in it would go unseen. That is a change point of its own: when the latest nights'
 rows of a series have all not settled for `UNSTABLE_NIGHTS` nights, `changes.json` gets an
 `unstable` entry keyed by the first of those nights, once per such run of nights; a superseded
-epoch's series ends before the latest night and is left out. Its issue names the commits since
-the last night it settled.
+epoch's series ends before the latest night and is left out. Its issue, the report and the
+contender's badge on the page call it by the verdict of those nights, "bimodal" or "not settled",
+and "unstable" when the nights differ. The issue explains that verdict, lists each night's forks and names the commits since the
+last night without a verdict. A bimodal contender can be older than those commits: a night whose
+few forks fall into one group gets no verdict.
 
 **Side by side.** The commit before and the commit after of each new regression run again,
 interleaved over two rounds, in `run-regression.sh`'s several-version mode, limited to the

@@ -496,7 +496,7 @@ function source(r) {
 }
 
 const CHANGE_WORDS = [["regression", "regression", "regressions"],
-  ["unstable", "contender no longer settles", "contenders no longer settle"],
+  ["unstable", "unstable contender", "unstable contenders"],
   ["improvement", "improvement", "improvements"],
   ["history", "regression between backfills", "regressions between backfills"]];
 const STATUS_WORDS = {regression: "regression", improvement: "improvement",
@@ -1046,8 +1046,8 @@ async function build(history, machine) {
     if (current.unstable) {
       const badge = document.createElement("span");
       badge.className = "badge";
-      badge.textContent = `not settled for ${current.unstable} night${current.unstable > 1 ? "s" : ""}`;
-      badge.title = "Its rows stay off the line and out of the change-point analysis until it settles again.";
+      badge.textContent = `${current.instability || "unstable"} for ${current.unstable} night${current.unstable > 1 ? "s" : ""}`;
+      badge.title = "Its rows stay off the line and out of the change-point analysis until a night finds it settled and its forks in agreement.";
       h.append(badge);
     }
     row.append(h);
