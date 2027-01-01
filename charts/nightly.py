@@ -164,6 +164,11 @@ def is_unstable(streak, latest_run):
     return len(streak) >= UNSTABLE_NIGHTS and streak[-1]["run"] == latest_run
 
 
+def instability(verdicts):
+    """What an unstable contender is called: the verdict of its nights, or "unstable" when they differ."""
+    return verdicts[0] if len(set(verdicts)) == 1 else "unstable"
+
+
 def unstable(args, machine, latest_run, night_runs, changes, found):
     """Adds to changes.json each contender under `machine` (a series/ prefix) that is unstable
     as of the night `latest_run`, once per run of unsettled nights."""
@@ -183,7 +188,8 @@ def unstable(args, machine, latest_run, night_runs, changes, found):
         changes.append(dict(meta, file=file, test=test, kind="unstable", status="unstable", commit=first["commit"],
                             version=first["version"], before_commit=before["commit"] if before else "",
                             before_version=before["version"] if before else "", found=found, metrics={},
-                            verdicts=[r["verdict"] for r in streak], since_run=first["run"],
+                            verdicts=[r["verdict"] for r in streak],
+                            forks_ms=[r["wall_forks_ms"] for r in streak], since_run=first["run"],
                             id="{}@unstable@{}".format(test, first["run"][:10])))
 
 
@@ -543,15 +549,16 @@ def report(args):
     order = {"regression": 0, "unstable": 1, "history": 2, "improvement": 3}
     shown = sorted((c for c in changes if c["found"] == args.date), key=lambda c: order[c["status"]])
     lines += ["", "## Change points", "",
-              "Found tonight: a regression at a commit a night measured, a contender unstable when it has not "
-              "settled for {} nights in a row, history at a commit only a backfill measured, and improvements.".format(
+              "Found tonight: a regression at a commit a night measured, a contender unstable when it was not "
+              "settled or bimodal for {} nights in a row, history at a commit only a backfill measured, and improvements.".format(
                   UNSTABLE_NIGHTS), ""]
     if not shown:
         lines.append("None.")
     for c in shown:
         if c["kind"] == "unstable":
-            lines.append("- **unstable** {}.{}: not settled in the last {} nights ({}), since {}".format(
-                c["benchmark"], c["contender"], len(c["verdicts"]), ", ".join(c["verdicts"]), c["commit"][:9])
+            lines.append("- **{}** {}.{}: for the last {} nights{}, since {}".format(
+                instability(c["verdicts"]), c["benchmark"], c["contender"], len(c["verdicts"]),
+                " ({})".format(", ".join(c["verdicts"])) if len(set(c["verdicts"])) > 1 else "", c["commit"][:9])
                 + (" ({})".format(c["issue"]) if c.get("issue") else ""))
             continue
         moved = ", ".join("{} {:+.1f} %".format(m, v["percent"]) for m, v in c["metrics"].items())
@@ -687,6 +694,7 @@ def page(args):
         streak = unsettled_streak(args.results, settled, unsettled, night_runs)[0] if unsettled else []
         if is_unstable(streak, latest):
             meta["unstable"] = len(streak)
+            meta["instability"] = instability([r["verdict"] for r in streak])
         series.append(meta)
     # Only machine epochs that hold series: one whose series moved on keeps its file, for the
     # reports that link it.
@@ -747,19 +755,38 @@ def token_of(path):
         return f.read().strip()
 
 
+# What each verdict of settling.py means for the reader of an issue.
+EXPLANATIONS = {
+    "bimodal": "Bimodal: each fork holds a steady time, but the forks disagree, often because their JVMs took "
+               "different JIT decisions. A longer warmup does not change that. A night whose few forks happen to agree "
+               "gets no verdict, so the split can be older than the first of these nights.",
+    "not settled": "Not settled: the forks were still getting faster when their measurement began. Either Hardwood "
+                   "changed so that it takes longer to reach a steady state, or the preset's warmup no longer covers it.",
+}
+
+
+def forks_table(c):
+    """The lines of a table of each night's forks; none for an entry recorded without them."""
+    if "forks_ms" not in c:
+        return []
+    return ["| Night | Verdict | Forks (ms) |", "| --- | --- | --- |",
+            *("| {} | {} | {} |".format(i + 1, verdict, forks.replace(";", ", "))
+              for i, (verdict, forks) in enumerate(zip(c["verdicts"], c["forks_ms"]))),
+            ""]
+
+
 def unstable_issue(c, base, name):
-    title = "{}.{}: not settled for {} nights".format(c["benchmark"].replace("Benchmark", ""), c["contender"],
-                                                     len(c["verdicts"]))
+    title = "{}.{}: {} for {} nights".format(c["benchmark"].replace("Benchmark", ""), c["contender"],
+                                             instability(c["verdicts"]), len(c["verdicts"]))
     body = "\n".join([
-        "{}.{} has not settled in the nightly runs of {} since {}: {}. Its rows stay out of the history Otava "
+        "{}.{} has been {} in the nightly runs of {} since {}. Its rows stay out of the history Otava "
         "analyses, so a regression in it would go unseen.".format(
-            c["benchmark"], c["contender"], name, c["commit"][:9], ", ".join(c["verdicts"])),
+            c["benchmark"], c["contender"], instability(c["verdicts"]), name, c["commit"][:9]),
         "",
-        ("Commits since the last night it settled: https://github.com/hardwood-hq/hardwood/compare/{}...{}".format(
-            c["before_commit"], c["commit"]) if c["before_commit"] else "It has not settled in any night of this epoch."),
-        "",
-        "Either Hardwood changed so that it no longer reaches a steady state (bimodal: forks differ, often a JIT "
-        "decision), or the preset's warmup no longer covers it; the run's tables show the forks.",
+        *forks_table(c),
+        *(line for verdict in sorted(set(c["verdicts"])) for line in (EXPLANATIONS[verdict], "")),
+        ("Commits since the last night without a verdict: https://github.com/hardwood-hq/hardwood/compare/{}...{}".format(
+            c["before_commit"], c["commit"]) if c["before_commit"] else "No night of this epoch was without a verdict."),
         "",
         "Unsettled rows: {}{}".format(base, c["file"][:-len(".csv")] + ".unsettled.csv")])
     return title, body
