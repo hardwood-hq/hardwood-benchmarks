@@ -34,6 +34,7 @@ Related documents:
 | [`run-s3.sh`](#s3-reads--run-s3sh) | regression-only | Remote reads fetching only what they need, in few requests |
 | [`run-s3-write.sh`](#s3-writes--run-s3-writesh) | mixed-use | What writing to S3 costs beside the encode alone |
 | [`run-iceberg.sh`](#iceberg-table-scans--run-icebergsh) | mixed-use | Iceberg tables read into records through `IcebergGenerics` and `HardwoodGenerics` |
+| [`run-flink.sh`](#flink-sql-queries--run-flinksh) | mixed-use | Flink SQL queries on a cluster through Flink's `parquet` and `hardwood-parquet`, from disk and from S3 |
 | [`run-1brc-engines.sh`](#1brc-across-engines--run-1brc-enginessh) | engine comparison | Hardwood's fastest 1BRC configuration against other engines, process start to result |
 
 ## Kinds
@@ -311,6 +312,53 @@ repository and, to generate `lineitem`, Python 3.14. The first run downloads the
 
 **Charts** (`make-iceberg-chart.py`): `iceberg_scans.svg`, ms/op, the two libraries per scan, and
 for the scans with deletes Hardwood's time without the deleted rows.
+
+## Flink SQL queries — `run-flink.sh`
+
+Runs SQL queries on a Flink 2.3 cluster, over tables read through Flink's `parquet` format
+(parquet-java) and through `hardwood-parquet` of the `hardwood-flink` module. The cluster is a
+Flink distribution set up as Hardwood's documentation describes: two TaskManagers of two slots
+each, Hardwood's JARs in `lib/`, and jobs of parallelism 4 submitted through the SQL client. A
+time is a job's duration as Flink reports it, which leaves planning out.
+
+| Workload | Data | Query |
+| --- | --- | --- |
+| `full` | taxi, 2025-01 to 2025-03 | an aggregate of each of the 20 columns |
+| `window` | taxi | three sums over the pickups of a week, which statistics confine to some of the row groups |
+| `location` | taxi | three sums over one pickup zone, about 4 % of the rows, with some in every row group |
+| `q1`, `q6` | TPC-H `lineitem`, scale factor 3, four Snappy files | TPC-H's queries 1 and 6; the rows are in no order of `l_shipdate`, so no row group is skipped |
+| `join` | `lineitem` and `supplier` | sales per nation of the supplier; a planner that knows the size of `supplier` broadcasts it, and otherwise shuffles all of `lineitem` |
+| `nested` | the Overture places file `run-nested.sh` reads | strings, lists and structs of four columns |
+| `lookup` | 10M generated events, four files | the row of one `trace_id`, a random UUID, with a Bloom filter per row group |
+
+`hardwood-parquet` skips what the filters of `window`, `location`, `q6` and `lookup` rule out, by
+statistics, dictionaries, Bloom filters and page indexes. Flink's `parquet` takes no filters: it reads
+every row of the columns a query needs, and Flink filters them. The other queries compare the reads
+alone.
+
+Flink adds its own work to every query, which both formats pay: most of the CPU time of `join` and
+`q1` is its join and its decimal aggregation, and a job that reads 30,000 rows takes about 100 ms on
+a Ryzen 9 9950X. The aggregates read every column they name, as a field no operator reads is not decoded.
+
+The S3 workloads (`full`, `window`, `location` and `lookup` by default) read the same files through
+`flink-s3-fs-hadoop` with the `random` input policy, from `s3-env.sh`'s Toxiproxy with 30 ms and
+80 MB/s per connection. `flink/s3-listing.sh` puts an S3Proxy behind it, as Flink lists a table's
+directory.
+
+`--forks` counts clusters, each started fresh for one format and storage, with the formats taking
+turns to go first. `--warmup` and `--meas` count jobs per query in a cluster. Every run compares the
+rows all its jobs returned, and reports no time if two differ or one holds a `NULL`, which would mean
+a column without values; the gate does only that. `DOUBLE` sums may differ by 1e-9, as the order files are read in varies. Beside the job times, the script
+prints the CPU time of the TaskManagers, JIT compilation and garbage collection included, and what
+a job read from S3, which the meta sidecar holds as `bytes.<format>[s3:<workload>]`: the bytes
+Toxiproxy passed on, headers included.
+
+It needs Linux, a JDK 21 to 23 as `JAVA_HOME`, Python 3.14, `hardwood-flink` in the local
+repository, and the files `run-flat.sh` and `run-nested.sh` download. It has no `--regression`
+preset.
+
+**Charts** (`make-flink-chart.py`): `flink_sql.svg`, ms per job, the two formats per query, from
+local disk and from S3, and what each read from S3.
 
 ## 1BRC across engines — `run-1brc-engines.sh`
 

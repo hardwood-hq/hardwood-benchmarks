@@ -241,14 +241,17 @@ def warnings_for(base, new, benchmark):
     b = base["meta"].get(benchmark, {})
     n = new["meta"].get(benchmark, {})
     for key, why in (("machine", "different hardware"), ("java", "different JVM"),
-                     ("threads", "a different pool size")):
+                     ("threads", "a different pool size"), ("flink", "a different Flink"),
+                     ("s3", "different S3 latency or bandwidth")):
         if b.get(key) and n.get(key) and b[key] != n[key]:
             out.append("{}: {} vs {} — {}, the delta is not attributable to Hardwood"
                        .format(key, b[key], n[key], why))
     if b.get("hardwood") and b.get("hardwood") == n.get("hardwood"):
         out.append("both snapshots record hardwood {} — this compares a build with itself"
                    .format(b["hardwood"]))
-    for key in ("rows", "bytes", "values", "compression", "window", "preset"):
+    if b.get("fixture") and n.get("fixture") and b["fixture"] != n["fixture"]:
+        out.append("fixture: other files, or files of another size — the two runs read different data")
+    for key in ("rows", "bytes", "values", "compression", "window", "preset", "scaleFactor", "eventRows"):
         if b.get(key) and n.get(key) and b[key] != n[key]:
             out.append("{}: {} vs {} — the two runs read different data"
                        .format(key, b[key], n[key]))
